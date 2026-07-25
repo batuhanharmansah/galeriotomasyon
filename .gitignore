@@ -1,0 +1,9 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Local tool state (bu makineye özel, paylaşılmaz)
+.claude/
+
+# İş belgeleri (kod deposunun parçası değil)
+*.pdf

@@ -1,0 +1,87 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Screen } from '../components/Screen';
+import { Header } from '../components/Header';
+import { Card } from '../components/Card';
+import { PrimaryButton } from '../components/PrimaryButton';
+import { useAuth } from '../auth/AuthContext';
+import { palette, radius, spacing, typography } from '../theme';
+import type { MoreScreenProps } from '../navigation/types';
+
+type TileKey = 'VehicleSales' | 'Treasury' | 'Expenses' | 'Instruments' | 'Loans' | 'Employees' | 'Partners' | 'Reminders' | 'Activity' | 'Team';
+
+type Tile = {
+  key: TileKey;
+  label: string;
+  desc: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  bg: string;
+};
+
+const TILES: Tile[] = [
+  { key: 'VehicleSales', label: 'Araç satışları', desc: 'Satış hareketleri', icon: 'pricetag', color: '#34d399', bg: 'rgba(34,211,165,0.18)' },
+  { key: 'Treasury', label: 'Kasa & banka', desc: 'Nakit, banka, POS', icon: 'wallet', color: '#7dd3fc', bg: 'rgba(56,189,248,0.18)' },
+  { key: 'Expenses', label: 'Masraflar', desc: 'Gider hareketleri', icon: 'receipt', color: '#fca5a5', bg: 'rgba(248,113,113,0.18)' },
+  { key: 'Instruments', label: 'Çek & senet', desc: 'Vadeli evraklar', icon: 'reader', color: '#fbbf24', bg: 'rgba(251,191,36,0.18)' },
+  { key: 'Loans', label: 'Krediler', desc: 'Banka kredileri', icon: 'trending-up', color: '#a78bfa', bg: 'rgba(139,92,246,0.22)' },
+  { key: 'Employees', label: 'Personel', desc: 'Çalışanlar', icon: 'people-circle', color: '#93c5fd', bg: 'rgba(96,165,250,0.18)' },
+  { key: 'Partners', label: 'Ortaklar', desc: 'Hisse dağılımı', icon: 'people', color: '#c4b5fd', bg: 'rgba(139,92,246,0.22)' },
+  { key: 'Reminders', label: 'Yaklaşan işler', desc: 'Sigorta, muayene, taksit', icon: 'alarm', color: '#fde68a', bg: 'rgba(245,158,11,0.18)' },
+  { key: 'Activity', label: 'Aktivite', desc: 'Audit günlüğü', icon: 'pulse', color: '#67e8f9', bg: 'rgba(6,182,212,0.18)' },
+  { key: 'Team', label: 'Ekip & yetkiler', desc: 'Kullanıcı rolleri', icon: 'shield-checkmark', color: '#f0abfc', bg: 'rgba(232,121,249,0.18)' },
+];
+
+export function MoreIndexScreen({ navigation }: MoreScreenProps<'MoreIndex'>) {
+  const { logout, user, tenants, tenantId } = useAuth();
+  const tenantName = tenants.find((t) => t.id === tenantId)?.name ?? '';
+
+  return (
+    <Screen>
+      <Header title="Tüm modüller" subtitle={`${user?.name ?? ''} · ${tenantName}`} />
+      <Card>
+        <View style={styles.grid}>
+          {TILES.map((t) => (
+            <Tile key={t.key} tile={t} onPress={() => navigation.navigate(t.key)} />
+          ))}
+        </View>
+      </Card>
+
+      <View style={{ height: spacing.md }} />
+      <PrimaryButton title="Çıkış yap" variant="danger" onPress={() => void logout()} />
+    </Screen>
+  );
+}
+
+function Tile({ tile, onPress }: { tile: Tile; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}>
+      <View style={[styles.tileIcon, { backgroundColor: tile.bg }]}>
+        <Ionicons name={tile.icon} size={22} color={tile.color} />
+      </View>
+      <Text style={styles.tileLabel}>{tile.label}</Text>
+      <Text style={styles.tileDesc}>{tile.desc}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'space-between' },
+  tile: {
+    width: '48%',
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: palette.surfaceBorder,
+    gap: 6,
+  },
+  tilePressed: { backgroundColor: palette.surfaceStrong, opacity: 0.95 },
+  tileIcon: {
+    width: 40, height: 40, borderRadius: radius.md,
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 4,
+  },
+  tileLabel: { ...typography.subtitle, color: palette.textStrong },
+  tileDesc: { ...typography.caption, color: palette.textMuted, fontWeight: '500' },
+});
