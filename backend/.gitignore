@@ -13,7 +13,8 @@
 /.zed
 /auth.json
 /node_modules
-/public/build
+# public/build commit edilir: Vite çalışmadan panel son CSS/JS ile açılır.
+# CSS/JS değişince: npm run build && commit
 /public/hot
 /public/storage
 /storage/*.key

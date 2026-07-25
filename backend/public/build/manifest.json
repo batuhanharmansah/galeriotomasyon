@@ -1,0 +1,41 @@
+{
+  "resources/css/admin.css": {
+    "file": "assets/admin-BK_UEpON.css",
+    "name": "admin",
+    "names": [
+      "admin.css"
+    ],
+    "src": "resources/css/admin.css",
+    "isEntry": true
+  },
+  "resources/css/app.css": {
+    "file": "assets/app-CZj8DwNn.css",
+    "name": "app",
+    "names": [
+      "app.css"
+    ],
+    "src": "resources/css/app.css",
+    "isEntry": true
+  },
+  "resources/css/panel.css": {
+    "file": "assets/panel-Die-ZbCl.css",
+    "name": "panel",
+    "names": [
+      "panel.css"
+    ],
+    "src": "resources/css/panel.css",
+    "isEntry": true
+  },
+  "resources/js/admin.js": {
+    "file": "assets/admin-Buwp82E7.js",
+    "name": "admin",
+    "src": "resources/js/admin.js",
+    "isEntry": true
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-CceWk04C.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true
+  }
+}
