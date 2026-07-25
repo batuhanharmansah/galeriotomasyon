@@ -2,15 +2,15 @@
  * Platform süper admin — sade arayüz
  */
 :root {
-    --adm-bg: #0f172a;
-    --adm-surface: #1e293b;
-    --adm-border: #334155;
-    --adm-text: #f1f5f9;
-    --adm-muted: #94a3b8;
-    --adm-accent: #38bdf8;
-    --adm-accent-hover: #0ea5e9;
+    --adm-bg: #0b1020;
+    --adm-surface: rgba(255, 255, 255, 0.055);
+    --adm-border: rgba(255, 255, 255, 0.12);
+    --adm-text: #f1f5ff;
+    --adm-muted: #8ea0cf;
+    --adm-accent: #8b5cf6;
+    --adm-accent-hover: #7c3aed;
     --adm-danger: #f87171;
-    --adm-success: #4ade80;
+    --adm-success: #22d3a5;
     --adm-radius: 10px;
     --adm-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -103,7 +103,7 @@ body {
 .admin-login input:focus {
     outline: none;
     border-color: var(--adm-accent);
-    box-shadow: 0 0 0 2px rgb(56 189 248 / 0.25);
+    box-shadow: 0 0 0 2px rgb(139 92 246 / 0.35);
 }
 
 .btn-admin-primary {
@@ -112,7 +112,7 @@ body {
     border: none;
     border-radius: 8px;
     background: var(--adm-accent);
-    color: #0f172a;
+    color: #fff;
     font: inherit;
     font-weight: 700;
     cursor: pointer;
@@ -234,7 +234,7 @@ body {
 }
 
 .admin-nav-item.active {
-    background: rgb(56 189 248 / 0.15);
+    background: rgb(139 92 246 / 0.18);
     color: var(--adm-accent);
 }
 

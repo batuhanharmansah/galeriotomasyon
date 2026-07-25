@@ -2063,7 +2063,7 @@ async function loadContacts() {
               const fin = hasPerm('financials.view');
               const exceeded = fin && c.risk_limit_action === 'block' && c.risk_limit_amount != null && Number(c.balance) > Number(c.risk_limit_amount);
               const balCell = fin && c.balance != null
-                ? `${fmt(Number(c.balance))}${exceeded ? ' <span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;background:#dc2626;color:#fff;font-size:0.68rem;font-weight:700;letter-spacing:0.02em;vertical-align:middle">LİMİT AŞILDI</span>' : ''}`
+                ? `${fmt(Number(c.balance))}${exceeded ? ' <span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;background:#f87171;color:#1a0b0b;font-size:0.68rem;font-weight:700;letter-spacing:0.02em;vertical-align:middle">LİMİT AŞILDI</span>' : ''}`
                 : '—';
               return `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(contactTypeLabel(c.type))}</td><td class="num">${balCell}</td><td class="td-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="openContactModal(${c.id})" aria-label="Cariyi düzenle">Düzenle</button><button type="button" class="btn btn-ghost btn-sm" onclick="openContactMovementModal(${c.id})" aria-label="Hareket ekle">Hareket</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteContact(${c.id})" aria-label="Cariyi sil">Sil</button></td></tr>`;
             })
