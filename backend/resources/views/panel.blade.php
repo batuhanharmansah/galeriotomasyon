@@ -614,6 +614,14 @@
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14l2 2 4-4"/></svg>
                 Gün sonu
             </button>
+            <button type="button" class="nav-item" data-require="dashboard.view" data-page="search" onclick="goPage('search')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                Hızlı arama
+            </button>
+            <button type="button" class="nav-item" data-require="dashboard.view" data-page="upcoming_dues" onclick="goPage('upcoming_dues')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+                Yaklaşan işler
+            </button>
             <button type="button" class="nav-item" data-require="vehicles.view" data-page="vehicles" onclick="goPage('vehicles')">
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="16" height="10" rx="1"/><path d="M18 11h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-1"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="15.5" cy="17.5" r="2.5"/></svg>
                 Araçlar
@@ -622,6 +630,14 @@
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h18v4H3z"/><path d="M5 7l2 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l2-12"/><path d="M9 11v6M15 11v6"/></svg>
                 Araç satışları
             </button>
+            <button type="button" class="nav-item" data-require="products.view" data-page="products" onclick="goPage('products')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                Ürün yönetimi
+            </button>
+            <button type="button" class="nav-item" data-require="quotes.view" data-page="quotes" onclick="goPage('quotes')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/><line x1="9" y1="11" x2="12" y2="11"/></svg>
+                Teklifler
+            </button>
             <button type="button" class="nav-item" data-require="contacts.view" data-page="contacts" onclick="goPage('contacts')">
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 Cariler
@@ -629,6 +645,22 @@
             <button type="button" class="nav-item" data-require="treasury.view" data-page="treasury" onclick="goPage('treasury')">
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01"/><path d="M6 12h12v4H6z"/></svg>
                 Kasa &amp; banka
+            </button>
+            <button type="button" class="nav-item" data-require="treasury.view" data-page="digital_wallets" onclick="goPage('digital_wallets')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M1 10h22"/></svg>
+                Dijital cüzdan
+            </button>
+            <button type="button" class="nav-item" data-require="treasury.view" data-page="recurring" onclick="goPage('recurring')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                Yenilenen işlemler
+            </button>
+            <button type="button" class="nav-item" data-require="treasury.view" data-page="budgets" onclick="goPage('budgets')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+                Bütçe planlama
+            </button>
+            <button type="button" class="nav-item" data-require="dashboard.view" data-page="exchange_rates" onclick="goPage('exchange_rates')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                Döviz kurları
             </button>
             <button type="button" class="nav-item" data-require="expenses.view" data-page="expenses" onclick="goPage('expenses')">
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
@@ -649,6 +681,10 @@
             <button type="button" class="nav-item" data-require="partners.view" data-page="partners" onclick="goPage('partners')">
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 Ortaklar
+            </button>
+            <button type="button" class="nav-item" data-require="fixed_assets.view" data-page="fixed_assets" onclick="goPage('fixed_assets')">
+                <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>
+                Demirbaşlar
             </button>
             <button type="button" class="nav-item" data-require="users.manage" data-page="team" onclick="goPage('team')">
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/><path d="M19 8v4M17 10h4"/></svg>
@@ -1370,6 +1406,235 @@
                     <div class="toolbar">
                         <button type="button" class="btn btn-primary btn-sm" onclick="downloadReport('pdf')">PDF indir</button>
                         <button type="button" class="btn btn-ghost btn-sm" onclick="downloadReport('xlsx')">Excel indir</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-search">
+                <div class="card">
+                    <h2>Hızlı arama</h2>
+                    <p class="card-lead">Araç, cari, personel ve ortaklarda arayın.</p>
+                    <div class="toolbar">
+                        <input type="text" id="search-input" placeholder="En az 2 karakter yazın…" oninput="onSearchInput(this.value)" style="flex:1;min-width:220px" autofocus>
+                    </div>
+                    <div id="search-results" style="margin-top:1rem"><p class="card-lead">Aramak için en az 2 karakter yazın.</p></div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-upcoming_dues">
+                <div class="card">
+                    <h2>Yaklaşan işler</h2>
+                    <p class="card-lead">Sigorta, kasko, muayene, MTV, kredi taksiti ve çek/senet vadeleri tek listede.</p>
+                    <div class="toolbar">
+                        <div class="field-compact">
+                            <label for="ud-days">Gün aralığı</label>
+                            <select id="ud-days" onchange="loadUpcomingDuesPage(parseInt(this.value,10))">
+                                <option value="7">7 gün</option>
+                                <option value="30" selected>30 gün</option>
+                                <option value="60">60 gün</option>
+                                <option value="90">90 gün</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="loadUpcomingDuesPage()" title="Yenile" aria-label="Listeyi yenile">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        </button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Tür</th>
+                                    <th scope="col">Kayıt</th>
+                                    <th scope="col">Vade</th>
+                                    <th scope="col" class="num">Tutar</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tb-upcoming-dues"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-digital_wallets">
+                <div class="card">
+                    <h2>Dijital cüzdan</h2>
+                    <p class="card-lead">Müşterilerinizle paylaşabileceğiniz banka/IBAN bilgilerini burada saklayın.</p>
+                    <div class="toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="loadDigitalWallets()" title="Yenile" aria-label="Listeyi yenile">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-wallet-new" onclick="openDigitalWalletModal()">Cüzdan ekle</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Başlık</th>
+                                    <th scope="col">Banka / IBAN</th>
+                                    <th scope="col">İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tb-digital-wallets"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-recurring">
+                <div class="card">
+                    <h2>Yenilenen işlemler</h2>
+                    <p class="card-lead">Kira gibi düzenli tekrar eden gider/gelirleri veya ileri tarihli tek seferlik işlemleri planlayın.</p>
+                    <div class="toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="loadRecurringTransactions()" title="Yenile" aria-label="Listeyi yenile">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-recurring-new" onclick="openRecurringModal()">Yeni kayıt</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="runDueRecurring()">Vadesi gelenleri şimdi üret</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Ad</th>
+                                    <th scope="col">Yön / Tutar</th>
+                                    <th scope="col">Sıklık</th>
+                                    <th scope="col">Sonraki vade</th>
+                                    <th scope="col">İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tb-recurring"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-budgets">
+                <div class="card">
+                    <h2>Bütçe planlama</h2>
+                    <p class="card-lead">Kategori bazlı gelir/gider bütçeleri oluşturun ve gerçekleşen tutarla karşılaştırın.</p>
+                    <div class="toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="loadBudgets()" title="Yenile" aria-label="Listeyi yenile">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-budget-new" onclick="openBudgetModal()">Bütçe ekle</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Ad</th>
+                                    <th scope="col">Tip / Kategori</th>
+                                    <th scope="col" class="num">Bütçe</th>
+                                    <th scope="col" class="num">Gerçekleşen</th>
+                                    <th scope="col">İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tb-budgets"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-fixed_assets">
+                <div class="card">
+                    <h2>Demirbaşlar</h2>
+                    <p class="card-lead">Sabit kıymetlerinizi (ekipman, mobilya, cihaz vb.) kaydedin ve değerlerini takip edin.</p>
+                    <div class="toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="loadFixedAssets()" title="Yenile" aria-label="Listeyi yenile">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-asset-new" onclick="openFixedAssetModal()">Demirbaş ekle</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Ad</th>
+                                    <th scope="col">Kategori</th>
+                                    <th scope="col" class="num">Alış fiyatı</th>
+                                    <th scope="col" class="num">Güncel değer</th>
+                                    <th scope="col">İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tb-fixed-assets"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-products">
+                <div class="card">
+                    <h2>Ürün yönetimi</h2>
+                    <p class="card-lead">Yedek parça/aksesuar gibi araç dışı ürünlerinizi ve stok seviyelerini yönetin.</p>
+                    <div class="toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="loadProducts()" title="Yenile" aria-label="Listeyi yenile">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-product-new" onclick="openProductModal()">Ürün ekle</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Ürün</th>
+                                    <th scope="col">SKU / Kategori</th>
+                                    <th scope="col" class="num">Stok</th>
+                                    <th scope="col" class="num">Satış fiyatı</th>
+                                    <th scope="col">İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tb-products"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-quotes">
+                <div class="card">
+                    <h2>Teklifler</h2>
+                    <p class="card-lead">Müşterilerinize göndereceğiniz fiyat tekliflerini kalem kalem hazırlayın.</p>
+                    <div class="toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="loadQuotes()" title="Yenile" aria-label="Listeyi yenile">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-quote-new" onclick="openQuoteModal()">Teklif oluştur</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Başlık</th>
+                                    <th scope="col">Cari</th>
+                                    <th scope="col">Durum</th>
+                                    <th scope="col" class="num">Tutar</th>
+                                    <th scope="col">İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tb-quotes"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page-section" id="page-exchange_rates">
+                <div class="card">
+                    <h2>Döviz kurları</h2>
+                    <p class="card-lead" id="exchange-rates-updated">TL bazlı güncel kurlar.</p>
+                    <div class="toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="loadExchangeRates()" title="Yenile" aria-label="Kurları yenile">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        </button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Para birimi</th>
+                                    <th scope="col" class="num">1 birim = TL</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tb-exchange-rates"></tbody>
+                        </table>
                     </div>
                 </div>
             </section>

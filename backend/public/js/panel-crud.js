@@ -24,6 +24,8 @@ const CONTACT_TYPE_LABELS = {
 const TREASURY_TYPE_LABELS = {
   cash: 'Kasa',
   bank: 'Banka',
+  credit_card: 'Kredi Kartı',
+  savings: 'Birikim',
 };
 const INSTRUMENT_DIRECTION_LABELS = {
   received: 'Alınan',
@@ -115,6 +117,15 @@ const PAGE_META = {
   profit_compare: { title: 'Kâr karşılaştırma', sub: 'İki dönem yan yana' },
   vehicle_compare: { title: 'Araç karşılaştırma', sub: 'En fazla dört araç' },
   reports: { title: 'Raporlar', sub: 'Dönem özeti ve dışa aktarım' },
+  digital_wallets: { title: 'Dijital Cüzdan', sub: 'Banka/IBAN bilgileri' },
+  fixed_assets: { title: 'Demirbaşlar', sub: 'Sabit kıymet takibi' },
+  products: { title: 'Ürün Yönetimi', sub: 'Yedek parça & stok' },
+  budgets: { title: 'Bütçe Planlama', sub: 'Kategori bazlı bütçe' },
+  quotes: { title: 'Teklifler', sub: 'Fiyat teklifi hazırla' },
+  recurring: { title: 'Yenilenen İşlemler', sub: 'Sabit gider/gelir ve ileri tarihli işlemler' },
+  exchange_rates: { title: 'Döviz Kurları', sub: 'TL bazlı güncel kurlar' },
+  search: { title: 'Hızlı Arama', sub: 'Araç, cari, personel, ortak' },
+  upcoming_dues: { title: 'Yaklaşan İşler', sub: 'Sigorta, muayene, taksit, çek/senet vadeleri' },
 };
 
 /** Çoklu seçim modallarında kısa etiketler */
@@ -423,6 +434,15 @@ function goPage(page) {
     updateFinancialReportExportButtons();
     loadFinancialReport();
   }
+  if (page === 'digital_wallets') loadDigitalWallets();
+  if (page === 'fixed_assets') loadFixedAssets();
+  if (page === 'products') loadProducts();
+  if (page === 'budgets') loadBudgets();
+  if (page === 'quotes') loadQuotes();
+  if (page === 'recurring') loadRecurringTransactions();
+  if (page === 'exchange_rates') loadExchangeRates();
+  if (page === 'search') runSearch(document.getElementById('search-input')?.value || '');
+  if (page === 'upcoming_dues') loadUpcomingDuesPage();
 }
 
 function initProfitCompareDefaults() {
@@ -1253,6 +1273,7 @@ async function loadVehicleDetail(id) {
     const sale = vehicle.sale ?? null;
     const expenses = Array.isArray(vehicle.expenses) ? vehicle.expenses : [];
     const photos = Array.isArray(vehicle.photos) ? vehicle.photos : [];
+    const documents = Array.isArray(vehicle.documents) ? vehicle.documents : [];
 
     window.__currentVehicleShare = share;
 
@@ -1389,9 +1410,65 @@ async function loadVehicleDetail(id) {
               </figure>`).join('')}</div>`;
             })()}
       </section>
+
+      <section class="vdetail-section">
+        <h3 class="vdetail-section-title">Belgeler <span class="card-subcount">${documents.length} adet</span></h3>
+        <div id="vd-docs-list">${renderVehicleDocs(vehicle.id, documents, canManage)}</div>
+        ${canManage
+          ? `<label for="vd-docs-input" class="file-picker">
+              <input type="file" id="vd-docs-input" accept=".pdf,image/jpeg,image/png,image/heic,image/heif" multiple onchange="uploadVehicleDocumentsFromDetail(${vehicle.id}, this)">
+              <span>Belge yükle (PDF/JPG/PNG)</span>
+            </label>`
+          : ''}
+      </section>
     `;
   } catch (e) {
     body.innerHTML = `<p class="modal-hint" style="padding: var(--space-4) var(--space-5); color: var(--danger)">Detay yüklenemedi: ${esc(e && e.message ? e.message : String(e))}</p>`;
+  }
+}
+
+function renderVehicleDocs(vehicleId, docs, canManage) {
+  if (!docs || docs.length === 0) {
+    return '<p class="vdetail-value--muted" style="margin:0">Bu araç için belge yüklenmemiş.</p>';
+  }
+  return `<ul style="list-style:none;padding:0;margin:0 0 var(--space-2);display:flex;flex-direction:column;gap:6px">${docs
+    .map(
+      (d) => `
+        <li style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-raise)">
+          <a href="${esc(d.url)}" target="_blank" rel="noopener" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.original_name || 'Belge')}</a>
+          ${canManage ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteVehicleDocumentFromDetail(${vehicleId}, ${d.id})" aria-label="Belgeyi sil">Sil</button>` : ''}
+        </li>`,
+    )
+    .join('')}</ul>`;
+}
+
+async function uploadVehicleDocumentsFromDetail(vehicleId, inputEl) {
+  const files = Array.from(inputEl.files || []);
+  if (files.length === 0) return;
+  const fd = new FormData();
+  files.forEach((f) => fd.append('documents[]', f));
+  try {
+    await api('/v1/vehicles/' + vehicleId + '/documents', { method: 'POST', body: fd });
+    const dres = await api('/v1/vehicles/' + vehicleId + '/documents');
+    const list = document.getElementById('vd-docs-list');
+    if (list) list.innerHTML = renderVehicleDocs(vehicleId, dres.data || [], hasPerm('vehicles.manage'));
+    inputEl.value = '';
+    msgApp('Belge yüklendi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function deleteVehicleDocumentFromDetail(vehicleId, docId) {
+  if (!confirm('Bu belge silinsin mi?')) return;
+  try {
+    await api('/v1/vehicles/' + vehicleId + '/documents/' + docId, { method: 'DELETE' });
+    const dres = await api('/v1/vehicles/' + vehicleId + '/documents');
+    const list = document.getElementById('vd-docs-list');
+    if (list) list.innerHTML = renderVehicleDocs(vehicleId, dres.data || [], hasPerm('vehicles.manage'));
+    msgApp('Belge silindi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
   }
 }
 
@@ -1982,10 +2059,14 @@ async function loadContacts() {
       rows.length === 0
         ? emptyTableRow(4, 'Cari kaydı yok', 'Müşteri veya tedarikçi ekleyin.', 'Yeni cari', 'openContactModal()')
         : rows
-            .map(
-              (c) =>
-                `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(contactTypeLabel(c.type))}</td><td class="num">${hasPerm('financials.view') && c.balance != null ? fmt(Number(c.balance)) : '—'}</td><td class="td-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="openContactModal(${c.id})" aria-label="Cariyi düzenle">Düzenle</button><button type="button" class="btn btn-ghost btn-sm" onclick="openContactMovementModal(${c.id})" aria-label="Hareket ekle">Hareket</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteContact(${c.id})" aria-label="Cariyi sil">Sil</button></td></tr>`,
-            )
+            .map((c) => {
+              const fin = hasPerm('financials.view');
+              const exceeded = fin && c.risk_limit_action === 'block' && c.risk_limit_amount != null && Number(c.balance) > Number(c.risk_limit_amount);
+              const balCell = fin && c.balance != null
+                ? `${fmt(Number(c.balance))}${exceeded ? ' <span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;background:#dc2626;color:#fff;font-size:0.68rem;font-weight:700;letter-spacing:0.02em;vertical-align:middle">LİMİT AŞILDI</span>' : ''}`
+                : '—';
+              return `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(contactTypeLabel(c.type))}</td><td class="num">${balCell}</td><td class="td-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="openContactModal(${c.id})" aria-label="Cariyi düzenle">Düzenle</button><button type="button" class="btn btn-ghost btn-sm" onclick="openContactMovementModal(${c.id})" aria-label="Hareket ekle">Hareket</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteContact(${c.id})" aria-label="Cariyi sil">Sil</button></td></tr>`;
+            })
             .join('');
   } catch (e) {
     msgApp(e.message, true);
@@ -1996,6 +2077,11 @@ async function loadContacts() {
 async function openContactModal(id) {
   let c = { type: 'customer' };
   if (id) c = await api('/v1/contacts/' + id);
+  const fin = hasPerm('financials.view');
+  const riskRow = fin
+    ? `<label>Risk limiti tutarı</label><input type="number" step="0.01" id="cf-risk-amt" value="${c.risk_limit_amount ?? ''}">
+       <label>Limit aşılırsa</label><select id="cf-risk-action"><option value="warn" ${(c.risk_limit_action ?? 'warn') === 'warn' ? 'selected' : ''}>Sadece uyar</option><option value="block" ${c.risk_limit_action === 'block' ? 'selected' : ''}>Hareketi engelle</option></select>`
+    : '';
   document.getElementById('modal-title').textContent = id ? 'Cari düzenle' : 'Yeni cari';
   document.getElementById('modal-body').innerHTML = `
     <input type="hidden" id="cf-id" value="${id || ''}">
@@ -2005,6 +2091,7 @@ async function openContactModal(id) {
     <label>Telefon</label><input id="cf-phone" value="${esc(c.phone)}">
     <label>E-posta</label><input id="cf-email" value="${esc(c.email)}">
     <label>Vergi no</label><input id="cf-tax" value="${esc(c.tax_id)}">
+    ${riskRow}
     <label>Notlar</label><input id="cf-notes" value="${esc(c.notes)}">
   `;
   document.getElementById('modal-foot').innerHTML = footSaveCancel('submitContact()', 'Kaydet');
@@ -2022,6 +2109,11 @@ async function submitContact() {
       tax_id: document.getElementById('cf-tax').value.trim() || null,
       notes: document.getElementById('cf-notes').value.trim() || null,
     };
+    const riskAmt = document.getElementById('cf-risk-amt');
+    if (riskAmt) {
+      body.risk_limit_amount = riskAmt.value !== '' ? parseFloat(riskAmt.value) : null;
+      body.risk_limit_action = document.getElementById('cf-risk-action').value;
+    }
     if (id) await api('/v1/contacts/' + id, { method: 'PATCH', body: JSON.stringify(body) });
     else await api('/v1/contacts', { method: 'POST', body: JSON.stringify(body) });
     closeModal();
@@ -2104,7 +2196,7 @@ async function loadTreasury() {
 function openTreasuryAccountModal() {
   document.getElementById('modal-title').textContent = 'Yeni hesap';
   document.getElementById('modal-body').innerHTML = `
-    <label>Tip *</label><select id="tf-type"><option value="cash">Kasa</option><option value="bank">Banka</option></select>
+    <label>Tip *</label><select id="tf-type"><option value="cash">Kasa</option><option value="bank">Banka</option><option value="credit_card">Kredi Kartı</option><option value="savings">Birikim</option></select>
     <label>Ad *</label><input id="tf-name" value="">
     <label>IBAN</label><input id="tf-iban" value="">
     <label>Banka adı</label><input id="tf-bank" value="">
@@ -2432,11 +2524,33 @@ async function openInstrumentModal(id) {
     return;
   }
   let r = { direction: 'received', instrument_type: 'check', status: 'pending' };
-  if (id) r = await api('/v1/instruments/' + id);
+  let docs = [];
+  if (id) {
+    r = await api('/v1/instruments/' + id);
+    try {
+      const dres = await api('/v1/instruments/' + id + '/documents');
+      docs = dres.data || [];
+    } catch (_) {
+      docs = [];
+    }
+  }
   const fin = hasPerm('financials.view');
+  const canManage = hasPerm('instruments.manage');
   const amtRow = fin
     ? `<div><label for="if-amt">Tutar *</label><input type="number" step="0.01" id="if-amt" value="${r.amount ?? ''}"></div>`
     : `<p class="modal-hint" style="grid-column:1/-1">Tutarı yalnızca finansal yetkisi olan kullanıcılar girebilir.</p>`;
+  const docsSection = id
+    ? `<div style="grid-column:1/-1">
+        <div class="modal-section-title">Belgeler</div>
+        <div id="if-docs-list">${renderInstrumentDocs(id, docs, canManage)}</div>
+        ${canManage
+          ? `<label for="if-docs-input" class="file-picker">
+              <input type="file" id="if-docs-input" accept=".pdf,image/jpeg,image/png,image/heic,image/heif" multiple onchange="uploadInstrumentDocuments(${id}, this)">
+              <span>Belge yükle (PDF/JPG/PNG)</span>
+            </label>`
+          : ''}
+      </div>`
+    : '';
   document.getElementById('modal-title').textContent = id ? 'Çek/senet düzenle' : 'Yeni çek/senet';
   document.getElementById('modal-body').innerHTML = `
     <div class="modal-form-grid modal-form-grid--2">
@@ -2450,11 +2564,57 @@ async function openInstrumentModal(id) {
       <div><label for="if-bank">Banka</label><input id="if-bank" value="${esc(r.bank_name)}"></div>
       <div><label for="if-serial">Seri no</label><input id="if-serial" value="${esc(r.serial_number)}"></div>
       <div style="grid-column:1/-1"><label for="if-notes">Not</label><input id="if-notes" value="${esc(r.notes)}"></div>
+      ${docsSection}
     </div>
   `;
   document.getElementById('modal-foot').innerHTML = footSaveCancel('submitInstrument()', 'Kaydet');
   setModalWide(true);
   showModal();
+}
+
+function renderInstrumentDocs(instrumentId, docs, canManage) {
+  if (!docs || docs.length === 0) {
+    return '<p class="modal-hint" style="margin:0">Henüz belge yüklenmemiş.</p>';
+  }
+  return `<ul style="list-style:none;padding:0;margin:0 0 var(--space-2);display:flex;flex-direction:column;gap:6px">${docs
+    .map(
+      (d) => `
+        <li style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-raise)">
+          <a href="${esc(d.url)}" target="_blank" rel="noopener" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.original_name || 'Belge')}</a>
+          ${canManage ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteInstrumentDocument(${instrumentId}, ${d.id})" aria-label="Belgeyi sil">Sil</button>` : ''}
+        </li>`,
+    )
+    .join('')}</ul>`;
+}
+
+async function uploadInstrumentDocuments(instrumentId, inputEl) {
+  const files = Array.from(inputEl.files || []);
+  if (files.length === 0) return;
+  const fd = new FormData();
+  files.forEach((f) => fd.append('documents[]', f));
+  try {
+    await api('/v1/instruments/' + instrumentId + '/documents', { method: 'POST', body: fd });
+    const dres = await api('/v1/instruments/' + instrumentId + '/documents');
+    const list = document.getElementById('if-docs-list');
+    if (list) list.innerHTML = renderInstrumentDocs(instrumentId, dres.data || [], hasPerm('instruments.manage'));
+    inputEl.value = '';
+    msgApp('Belge yüklendi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function deleteInstrumentDocument(instrumentId, docId) {
+  if (!confirm('Bu belge silinsin mi?')) return;
+  try {
+    await api('/v1/instruments/' + instrumentId + '/documents/' + docId, { method: 'DELETE' });
+    const dres = await api('/v1/instruments/' + instrumentId + '/documents');
+    const list = document.getElementById('if-docs-list');
+    if (list) list.innerHTML = renderInstrumentDocs(instrumentId, dres.data || [], hasPerm('instruments.manage'));
+    msgApp('Belge silindi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
 }
 
 async function submitInstrument() {
@@ -2687,12 +2847,13 @@ async function loadEmployees() {
 }
 
 async function openEmployeeModal(id) {
-  let r = {};
+  let r = { payment_cycle: 1, payment_period: 'month' };
   if (id) r = await api('/v1/employees/' + id);
   const fin = hasPerm('financials.view');
   const salRow = fin
-    ? `<div><label for="ef-sal">Maaş</label><input type="number" step="0.01" id="ef-sal" value="${r.salary_amount ?? ''}"></div>`
-    : `<p class="modal-hint" style="grid-column:1/-1">Maaş bilgisini yalnızca finansal yetkisi olan kullanıcılar düzenleyebilir.</p>`;
+    ? `<div><label for="ef-sal">Maaş</label><input type="number" step="0.01" id="ef-sal" value="${r.salary_amount ?? ''}"></div>
+       <div><label for="ef-open">Açılış bakiyesi</label><input type="number" step="0.01" id="ef-open" value="${r.opening_balance ?? 0}"></div>`
+    : `<p class="modal-hint" style="grid-column:1/-1">Maaş ve açılış bakiyesi bilgisini yalnızca finansal yetkisi olan kullanıcılar düzenleyebilir.</p>`;
   document.getElementById('modal-title').textContent = id ? 'Personel düzenle' : 'Yeni personel';
   document.getElementById('modal-body').innerHTML = `
     <div class="modal-form-grid modal-form-grid--2">
@@ -2701,6 +2862,13 @@ async function openEmployeeModal(id) {
       <div><label for="ef-phone">Telefon</label><input id="ef-phone" value="${esc(r.phone)}"></div>
       <div><label for="ef-email">E-posta</label><input id="ef-email" value="${esc(r.email)}"></div>
       <div><label for="ef-hire">İşe giriş</label><input type="date" id="ef-hire" value="${d10(r.hire_date)}"></div>
+      <div><label for="ef-tc">TC Kimlik No</label><input id="ef-tc" value="${esc(r.tc_no)}"></div>
+      <div><label for="ef-title">Ünvan</label><input id="ef-title" value="${esc(r.title)}"></div>
+      <div><label for="ef-dept">Departman</label><input id="ef-dept" value="${esc(r.department)}"></div>
+      <div><label for="ef-bank">Banka adı</label><input id="ef-bank" value="${esc(r.bank_name)}"></div>
+      <div style="grid-column:1/-1"><label for="ef-iban">IBAN</label><input id="ef-iban" value="${esc(r.iban)}"></div>
+      <div><label for="ef-cycle">Ödeme periyodu</label><input type="number" min="1" id="ef-cycle" value="${r.payment_cycle ?? 1}"></div>
+      <div><label for="ef-period">Periyod birimi</label><select id="ef-period"><option value="week" ${r.payment_period === 'week' ? 'selected' : ''}>Hafta</option><option value="month" ${(r.payment_period ?? 'month') === 'month' ? 'selected' : ''}>Ay</option><option value="year" ${r.payment_period === 'year' ? 'selected' : ''}>Yıl</option></select></div>
       ${salRow}
       <div style="grid-column:1/-1"><label for="ef-notes">Not</label><input id="ef-notes" value="${esc(r.notes)}"></div>
     </div>
@@ -2719,11 +2887,20 @@ async function submitEmployee() {
       phone: document.getElementById('ef-phone').value.trim() || null,
       email: document.getElementById('ef-email').value.trim() || null,
       hire_date: document.getElementById('ef-hire').value || null,
+      tc_no: document.getElementById('ef-tc').value.trim() || null,
+      title: document.getElementById('ef-title').value.trim() || null,
+      department: document.getElementById('ef-dept').value.trim() || null,
+      bank_name: document.getElementById('ef-bank').value.trim() || null,
+      iban: document.getElementById('ef-iban').value.trim() || null,
+      payment_cycle: parseInt(document.getElementById('ef-cycle').value, 10) || 1,
+      payment_period: document.getElementById('ef-period').value,
       notes: document.getElementById('ef-notes').value.trim() || null,
     };
     if (fin) {
       const s = document.getElementById('ef-sal');
       body.salary_amount = s && s.value ? parseFloat(s.value) : 0;
+      const o = document.getElementById('ef-open');
+      body.opening_balance = o && o.value ? parseFloat(o.value) : 0;
     }
     if (id) await api('/v1/employees/' + id, { method: 'PATCH', body: JSON.stringify(body) });
     else await api('/v1/employees', { method: 'POST', body: JSON.stringify(body) });
@@ -3836,5 +4013,763 @@ async function deleteVehicleMaintenance(vehicleId, id) {
     loadVehicleDetail(vehicleId);
   } catch (e) {
     msgApp(e.message, true);
+  }
+}
+
+/* ——— Dijital Cüzdan ——— */
+async function loadDigitalWallets() {
+  const tb = document.getElementById('tb-digital-wallets');
+  const btn = document.getElementById('btn-wallet-new');
+  if (btn) btn.classList.toggle('hidden', !hasPerm('treasury.manage'));
+  try {
+    msgApp('');
+    tb.innerHTML = tableLoadingRow(3);
+    const res = await api('/v1/digital-wallets');
+    const rows = res.data || [];
+    tb.innerHTML =
+      rows.length === 0
+        ? emptyTableRow(3, 'Cüzdan yok', 'Müşterilerinizle paylaşabileceğiniz banka/IBAN bilgilerini ekleyin.', hasPerm('treasury.manage') ? 'Cüzdan ekle' : null, hasPerm('treasury.manage') ? 'openDigitalWalletModal()' : null)
+        : rows
+            .map(
+              (w) =>
+                `<tr><td><strong>${esc(w.title)}</strong></td><td>${esc([w.bank_name, w.iban].filter(Boolean).join(' · ') || '—')}</td><td class="td-actions">${
+                  hasPerm('treasury.manage')
+                    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openDigitalWalletModal(${w.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteDigitalWallet(${w.id})" aria-label="Sil">Sil</button>`
+                    : '—'
+                }</td></tr>`,
+            )
+            .join('');
+  } catch (e) {
+    msgApp(e.message, true);
+    tb.innerHTML = emptyTableRow(3, 'Yüklenemedi', e.message, null, null);
+  }
+}
+
+async function openDigitalWalletModal(id) {
+  let r = {};
+  if (id) r = await api('/v1/digital-wallets/' + id);
+  document.getElementById('modal-title').textContent = id ? 'Cüzdanı düzenle' : 'Cüzdan ekle';
+  document.getElementById('modal-body').innerHTML = `
+    <input type="hidden" id="dw-id" value="${id || ''}">
+    <label>Başlık *</label><input id="dw-title" value="${esc(r.title)}">
+    <label>Banka</label><input id="dw-bank" value="${esc(r.bank_name)}">
+    <label>Hesap sahibi</label><input id="dw-holder" value="${esc(r.account_holder)}">
+    <label>IBAN</label><input id="dw-iban" value="${esc(r.iban)}">
+    <label>Açıklama</label><input id="dw-desc" value="${esc(r.description)}">
+  `;
+  document.getElementById('modal-foot').innerHTML = footSaveCancel('submitDigitalWallet()', 'Kaydet');
+  showModal();
+}
+
+async function submitDigitalWallet() {
+  try {
+    const id = document.getElementById('dw-id').value;
+    const body = {
+      title: document.getElementById('dw-title').value.trim(),
+      bank_name: document.getElementById('dw-bank').value.trim() || null,
+      account_holder: document.getElementById('dw-holder').value.trim() || null,
+      iban: document.getElementById('dw-iban').value.trim() || null,
+      description: document.getElementById('dw-desc').value.trim() || null,
+    };
+    if (id) await api('/v1/digital-wallets/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+    else await api('/v1/digital-wallets', { method: 'POST', body: JSON.stringify(body) });
+    closeModal();
+    loadDigitalWallets();
+    msgApp('Kaydedildi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function deleteDigitalWallet(id) {
+  if (!confirm('Bu cüzdan silinsin mi?')) return;
+  try {
+    await api('/v1/digital-wallets/' + id, { method: 'DELETE' });
+    loadDigitalWallets();
+    msgApp('Silindi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+/* ——— Demirbaşlar ——— */
+async function loadFixedAssets() {
+  const tb = document.getElementById('tb-fixed-assets');
+  const btn = document.getElementById('btn-asset-new');
+  if (btn) btn.classList.toggle('hidden', !hasPerm('fixed_assets.manage'));
+  try {
+    msgApp('');
+    tb.innerHTML = tableLoadingRow(5);
+    const page = await api('/v1/fixed-assets');
+    const rows = page.data || [];
+    const fin = hasPerm('financials.view');
+    tb.innerHTML =
+      rows.length === 0
+        ? emptyTableRow(5, 'Demirbaş yok', 'Sabit kıymet ekleyin.', hasPerm('fixed_assets.manage') ? 'Demirbaş ekle' : null, hasPerm('fixed_assets.manage') ? 'openFixedAssetModal()' : null)
+        : rows
+            .map(
+              (a) =>
+                `<tr><td><strong>${esc(a.name)}</strong></td><td>${esc(a.category || '—')}</td><td class="num">${fin && a.purchase_price != null ? fmt(Number(a.purchase_price)) : '—'}</td><td class="num">${fin && a.current_value != null ? fmt(Number(a.current_value)) : '—'}</td><td class="td-actions">${
+                  hasPerm('fixed_assets.manage')
+                    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openFixedAssetModal(${a.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteFixedAsset(${a.id})" aria-label="Sil">Sil</button>`
+                    : '—'
+                }</td></tr>`,
+            )
+            .join('');
+  } catch (e) {
+    msgApp(e.message, true);
+    tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
+  }
+}
+
+async function openFixedAssetModal(id) {
+  let r = {};
+  if (id) r = await api('/v1/fixed-assets/' + id);
+  const fin = hasPerm('financials.view');
+  const finRows = fin
+    ? `<div><label for="fa-purchase">Alış fiyatı</label><input type="number" step="0.01" id="fa-purchase" value="${r.purchase_price ?? ''}"></div>
+       <div><label for="fa-value">Güncel değer</label><input type="number" step="0.01" id="fa-value" value="${r.current_value ?? ''}"></div>`
+    : `<p class="modal-hint" style="grid-column:1/-1">Fiyat bilgilerini yalnızca finansal yetkisi olan kullanıcılar görebilir/düzenleyebilir.</p>`;
+  document.getElementById('modal-title').textContent = id ? 'Demirbaşı düzenle' : 'Demirbaş ekle';
+  document.getElementById('modal-body').innerHTML = `
+    <div class="modal-form-grid modal-form-grid--2">
+      <input type="hidden" id="fa-id" value="${id || ''}">
+      <div style="grid-column:1/-1"><label for="fa-name">Ad *</label><input id="fa-name" value="${esc(r.name)}"></div>
+      <div><label for="fa-cat">Kategori</label><input id="fa-cat" value="${esc(r.category)}"></div>
+      <div><label for="fa-date">Alış tarihi</label><input type="date" id="fa-date" value="${d10(r.purchase_date)}"></div>
+      ${finRows}
+      <div><label for="fa-life">Kullanım ömrü (yıl)</label><input type="number" min="1" id="fa-life" value="${r.useful_life_years ?? ''}"></div>
+      <div style="grid-column:1/-1"><label for="fa-desc">Açıklama</label><input id="fa-desc" value="${esc(r.description)}"></div>
+    </div>
+  `;
+  document.getElementById('modal-foot').innerHTML = footSaveCancel('submitFixedAsset()', 'Kaydet');
+  setModalWide(true);
+  showModal();
+}
+
+async function submitFixedAsset() {
+  try {
+    const id = document.getElementById('fa-id').value;
+    const fin = hasPerm('financials.view');
+    const body = {
+      name: document.getElementById('fa-name').value.trim(),
+      category: document.getElementById('fa-cat').value.trim() || null,
+      purchase_date: document.getElementById('fa-date').value || null,
+      useful_life_years: document.getElementById('fa-life').value ? parseInt(document.getElementById('fa-life').value, 10) : null,
+      description: document.getElementById('fa-desc').value.trim() || null,
+    };
+    if (fin) {
+      const pp = document.getElementById('fa-purchase');
+      const cv = document.getElementById('fa-value');
+      body.purchase_price = pp && pp.value !== '' ? parseFloat(pp.value) : null;
+      body.current_value = cv && cv.value !== '' ? parseFloat(cv.value) : null;
+    }
+    if (id) await api('/v1/fixed-assets/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+    else await api('/v1/fixed-assets', { method: 'POST', body: JSON.stringify(body) });
+    closeModal();
+    loadFixedAssets();
+    msgApp('Kaydedildi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function deleteFixedAsset(id) {
+  if (!confirm('Bu demirbaş silinsin mi?')) return;
+  try {
+    await api('/v1/fixed-assets/' + id, { method: 'DELETE' });
+    loadFixedAssets();
+    msgApp('Silindi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+/* ——— Ürün Yönetimi ——— */
+async function loadProducts() {
+  const tb = document.getElementById('tb-products');
+  const btn = document.getElementById('btn-product-new');
+  if (btn) btn.classList.toggle('hidden', !hasPerm('products.manage'));
+  try {
+    msgApp('');
+    tb.innerHTML = tableLoadingRow(5);
+    const page = await api('/v1/products');
+    const rows = page.data || [];
+    const fin = hasPerm('financials.view');
+    tb.innerHTML =
+      rows.length === 0
+        ? emptyTableRow(5, 'Ürün yok', 'Yedek parça/aksesuar gibi araç dışı ürünlerinizi ekleyin.', hasPerm('products.manage') ? 'Ürün ekle' : null, hasPerm('products.manage') ? 'openProductModal()' : null)
+        : rows
+            .map(
+              (p) =>
+                `<tr><td><strong>${esc(p.name)}</strong></td><td>${esc([p.sku, p.category].filter(Boolean).join(' · ') || '—')}</td><td class="num">${p.stock_quantity ?? 0} ${esc(p.unit || 'adet')}</td><td class="num">${fin && p.sale_price != null ? fmt(Number(p.sale_price)) : '—'}</td><td class="td-actions">${
+                  hasPerm('products.manage')
+                    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openProductModal(${p.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteProduct(${p.id})" aria-label="Sil">Sil</button>`
+                    : '—'
+                }</td></tr>`,
+            )
+            .join('');
+  } catch (e) {
+    msgApp(e.message, true);
+    tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
+  }
+}
+
+async function openProductModal(id) {
+  let r = { unit: 'adet' };
+  if (id) r = await api('/v1/products/' + id);
+  const fin = hasPerm('financials.view');
+  const finRows = fin
+    ? `<div><label for="pr-purchase">Alış fiyatı</label><input type="number" step="0.01" id="pr-purchase" value="${r.purchase_price ?? ''}"></div>
+       <div><label for="pr-sale">Satış fiyatı</label><input type="number" step="0.01" id="pr-sale" value="${r.sale_price ?? ''}"></div>`
+    : `<p class="modal-hint" style="grid-column:1/-1">Fiyat bilgilerini yalnızca finansal yetkisi olan kullanıcılar görebilir/düzenleyebilir.</p>`;
+  const stockRow = id
+    ? `<div style="grid-column:1/-1">
+        <p class="modal-hint" style="margin:0 0 6px">Mevcut stok: <strong>${r.stock_quantity ?? 0} ${esc(r.unit || 'adet')}</strong></p>
+        <div style="display:flex;gap:8px;align-items:flex-end">
+          <div><label for="pr-adjust-qty">Miktar</label><input type="number" step="0.01" min="0.01" id="pr-adjust-qty" value=""></div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="adjustProductStockWeb(${id}, 'in')">Stok girişi</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="adjustProductStockWeb(${id}, 'out')">Stok çıkışı</button>
+        </div>
+      </div>`
+    : `<div><label for="pr-stock">Başlangıç stok miktarı</label><input type="number" step="0.01" id="pr-stock" value="0"></div>`;
+  document.getElementById('modal-title').textContent = id ? 'Ürünü düzenle' : 'Ürün ekle';
+  document.getElementById('modal-body').innerHTML = `
+    <div class="modal-form-grid modal-form-grid--2">
+      <input type="hidden" id="pr-id" value="${id || ''}">
+      <div style="grid-column:1/-1"><label for="pr-name">Ürün adı *</label><input id="pr-name" value="${esc(r.name)}"></div>
+      <div><label for="pr-sku">SKU / Stok kodu</label><input id="pr-sku" value="${esc(r.sku)}"></div>
+      <div><label for="pr-unit">Birim</label><input id="pr-unit" value="${esc(r.unit || 'adet')}"></div>
+      <div><label for="pr-cat">Kategori</label><input id="pr-cat" value="${esc(r.category)}"></div>
+      <div><label for="pr-brand">Marka</label><input id="pr-brand" value="${esc(r.brand)}"></div>
+      ${finRows}
+      ${stockRow}
+      <div style="grid-column:1/-1"><label for="pr-desc">Açıklama</label><input id="pr-desc" value="${esc(r.description)}"></div>
+    </div>
+  `;
+  document.getElementById('modal-foot').innerHTML = footSaveCancel('submitProduct()', 'Kaydet');
+  setModalWide(true);
+  showModal();
+}
+
+async function submitProduct() {
+  try {
+    const id = document.getElementById('pr-id').value;
+    const fin = hasPerm('financials.view');
+    const body = {
+      name: document.getElementById('pr-name').value.trim(),
+      sku: document.getElementById('pr-sku').value.trim() || null,
+      unit: document.getElementById('pr-unit').value.trim() || 'adet',
+      category: document.getElementById('pr-cat').value.trim() || null,
+      brand: document.getElementById('pr-brand').value.trim() || null,
+      description: document.getElementById('pr-desc').value.trim() || null,
+    };
+    if (!id) {
+      const st = document.getElementById('pr-stock');
+      body.stock_quantity = st && st.value ? parseFloat(st.value) : 0;
+    }
+    if (fin) {
+      const pp = document.getElementById('pr-purchase');
+      const sp = document.getElementById('pr-sale');
+      body.purchase_price = pp && pp.value !== '' ? parseFloat(pp.value) : null;
+      body.sale_price = sp && sp.value !== '' ? parseFloat(sp.value) : null;
+    }
+    if (id) await api('/v1/products/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+    else await api('/v1/products', { method: 'POST', body: JSON.stringify(body) });
+    closeModal();
+    loadProducts();
+    msgApp('Kaydedildi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function adjustProductStockWeb(id, direction) {
+  const qtyEl = document.getElementById('pr-adjust-qty');
+  const qty = parseFloat(qtyEl ? qtyEl.value : '');
+  if (!qty || qty <= 0) {
+    msgApp('Pozitif bir miktar giriniz.', true);
+    return;
+  }
+  try {
+    await api('/v1/products/' + id + '/adjust-stock', { method: 'POST', body: JSON.stringify({ direction, quantity: qty }) });
+    closeModal();
+    loadProducts();
+    msgApp('Stok güncellendi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function deleteProduct(id) {
+  if (!confirm('Bu ürün silinsin mi?')) return;
+  try {
+    await api('/v1/products/' + id, { method: 'DELETE' });
+    loadProducts();
+    msgApp('Silindi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+/* ——— Bütçe Planlama ——— */
+let budgetCategoriesCache = [];
+async function loadBudgets() {
+  const tb = document.getElementById('tb-budgets');
+  const btn = document.getElementById('btn-budget-new');
+  if (btn) btn.classList.toggle('hidden', !hasPerm('treasury.manage'));
+  try {
+    msgApp('');
+    tb.innerHTML = tableLoadingRow(5);
+    const [res, cats] = await Promise.all([
+      api('/v1/budgets'),
+      api('/v1/expense-categories').catch(() => ({ data: [] })),
+    ]);
+    budgetCategoriesCache = cats.data || cats || [];
+    const rows = res.data || [];
+    const fin = hasPerm('financials.view');
+    tb.innerHTML =
+      rows.length === 0
+        ? emptyTableRow(5, 'Bütçe yok', 'Kategori bazlı bütçe planı ekleyin.', hasPerm('treasury.manage') ? 'Bütçe ekle' : null, hasPerm('treasury.manage') ? 'openBudgetModal()' : null)
+        : rows
+            .map(
+              (b) =>
+                `<tr><td><strong>${esc(b.name)}</strong></td><td>${b.type === 'income' ? 'Gelir' : 'Gider'}${b.category ? ' · ' + esc(b.category.name) : ''}</td><td class="num">${fin && b.amount != null ? fmt(Number(b.amount)) : '—'}</td><td class="num">${fin && b.spent != null ? fmt(Number(b.spent)) : '—'}</td><td class="td-actions">${
+                  hasPerm('treasury.manage')
+                    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openBudgetModal(${b.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteBudget(${b.id})" aria-label="Sil">Sil</button>`
+                    : '—'
+                }</td></tr>`,
+            )
+            .join('');
+  } catch (e) {
+    msgApp(e.message, true);
+    tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
+  }
+}
+
+async function openBudgetModal(id) {
+  let r = { type: 'expense' };
+  if (id) {
+    const res = await api('/v1/budgets');
+    r = (res.data || []).find((b) => b.id === id) || r;
+  }
+  const fin = hasPerm('financials.view');
+  const today = new Date().toISOString().slice(0, 10);
+  const catOptions = budgetCategoriesCache
+    .map((c) => `<option value="${c.id}" ${r.expense_category_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`)
+    .join('');
+  const amtRow = fin
+    ? `<div><label for="bg-amount">Tutar *</label><input type="number" step="0.01" id="bg-amount" value="${r.amount ?? ''}"></div>`
+    : `<p class="modal-hint" style="grid-column:1/-1">Tutarı yalnızca finansal yetkisi olan kullanıcılar girebilir.</p>`;
+  document.getElementById('modal-title').textContent = id ? 'Bütçeyi düzenle' : 'Bütçe ekle';
+  document.getElementById('modal-body').innerHTML = `
+    <div class="modal-form-grid modal-form-grid--2">
+      <input type="hidden" id="bg-id" value="${id || ''}">
+      <div style="grid-column:1/-1"><label for="bg-name">Ad *</label><input id="bg-name" value="${esc(r.name)}"></div>
+      <div><label for="bg-type">Tip *</label><select id="bg-type" ${id ? 'disabled' : ''}><option value="expense" ${r.type === 'expense' ? 'selected' : ''}>Gider</option><option value="income" ${r.type === 'income' ? 'selected' : ''}>Gelir</option></select></div>
+      <div><label for="bg-cat">Gider kategorisi</label><select id="bg-cat"><option value="">Yok</option>${catOptions}</select></div>
+      ${amtRow}
+      <div><label for="bg-start">Başlangıç tarihi *</label><input type="date" id="bg-start" value="${d10(r.start_date) || today}"></div>
+      <div><label for="bg-end">Bitiş tarihi</label><input type="date" id="bg-end" value="${d10(r.end_date)}"></div>
+    </div>
+  `;
+  document.getElementById('modal-foot').innerHTML = footSaveCancel('submitBudget()', 'Kaydet');
+  setModalWide(true);
+  showModal();
+}
+
+async function submitBudget() {
+  try {
+    const id = document.getElementById('bg-id').value;
+    const fin = hasPerm('financials.view');
+    const body = {
+      name: document.getElementById('bg-name').value.trim(),
+      type: document.getElementById('bg-type').value,
+      expense_category_id: document.getElementById('bg-cat').value || null,
+      start_date: document.getElementById('bg-start').value,
+      end_date: document.getElementById('bg-end').value || null,
+    };
+    if (fin) {
+      body.amount = parseFloat(document.getElementById('bg-amount').value) || 0;
+    }
+    if (id) await api('/v1/budgets/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+    else await api('/v1/budgets', { method: 'POST', body: JSON.stringify(body) });
+    closeModal();
+    loadBudgets();
+    msgApp('Kaydedildi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function deleteBudget(id) {
+  if (!confirm('Bu bütçe silinsin mi?')) return;
+  try {
+    await api('/v1/budgets/' + id, { method: 'DELETE' });
+    loadBudgets();
+    msgApp('Silindi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+/* ——— Teklif Yönetimi ——— */
+let quoteContactsCache = [];
+let quoteItemsState = [];
+
+async function loadQuotes() {
+  const tb = document.getElementById('tb-quotes');
+  const btn = document.getElementById('btn-quote-new');
+  if (btn) btn.classList.toggle('hidden', !hasPerm('quotes.manage'));
+  try {
+    msgApp('');
+    tb.innerHTML = tableLoadingRow(5);
+    const page = await api('/v1/quotes');
+    const rows = page.data || [];
+    const fin = hasPerm('financials.view');
+    const statusLabel = { draft: 'Taslak', sent: 'Gönderildi', accepted: 'Kabul edildi', rejected: 'Reddedildi' };
+    tb.innerHTML =
+      rows.length === 0
+        ? emptyTableRow(5, 'Teklif yok', 'Fiyat teklifi oluşturun.', hasPerm('quotes.manage') ? 'Teklif oluştur' : null, hasPerm('quotes.manage') ? 'openQuoteModal()' : null)
+        : rows
+            .map(
+              (q) =>
+                `<tr><td><strong>${esc(q.title)}</strong></td><td>${esc(q.contact ? q.contact.name : '—')}</td><td>${esc(statusLabel[q.status] || q.status)}</td><td class="num">${fin && q.total != null ? fmt(Number(q.total)) : '—'}</td><td class="td-actions">${
+                  hasPerm('quotes.manage')
+                    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openQuoteModal(${q.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteQuote(${q.id})" aria-label="Sil">Sil</button>`
+                    : '—'
+                }</td></tr>`,
+            )
+            .join('');
+  } catch (e) {
+    msgApp(e.message, true);
+    tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
+  }
+}
+
+async function openQuoteModal(id) {
+  let r = { title: '', status: 'draft', contact_id: null, notes: '', items: [{ description: '', quantity: 1, unit: 'adet', unit_price: 0 }] };
+  try {
+    const cres = await api('/v1/contacts?per_page=200');
+    quoteContactsCache = cres.data || [];
+  } catch (_) {
+    quoteContactsCache = [];
+  }
+  if (id) {
+    r = await api('/v1/quotes/' + id);
+    if (!r.items || r.items.length === 0) r.items = [{ description: '', quantity: 1, unit: 'adet', unit_price: 0 }];
+  }
+  quoteItemsState = r.items.map((i) => ({ description: i.description, quantity: i.quantity, unit: i.unit || 'adet', unit_price: i.unit_price ?? 0 }));
+  document.getElementById('modal-title').textContent = id ? 'Teklifi düzenle' : 'Yeni teklif';
+  document.getElementById('modal-body').innerHTML = renderQuoteForm(id, r);
+  document.getElementById('modal-foot').innerHTML = footSaveCancel('submitQuote(' + (id || 'null') + ')', 'Kaydet');
+  setModalWide(true);
+  showModal();
+}
+
+function renderQuoteForm(id, r) {
+  const fin = hasPerm('financials.view');
+  const contactOptions = quoteContactsCache
+    .map((c) => `<option value="${c.id}" ${r.contact_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`)
+    .join('');
+  const statusOptions = ['draft', 'sent', 'accepted', 'rejected']
+    .map((s) => `<option value="${s}" ${r.status === s ? 'selected' : ''}>${{ draft: 'Taslak', sent: 'Gönderildi', accepted: 'Kabul edildi', rejected: 'Reddedildi' }[s]}</option>`)
+    .join('');
+  return `
+    <div class="modal-form-grid modal-form-grid--2">
+      <div style="grid-column:1/-1"><label for="qt-title">Başlık *</label><input id="qt-title" value="${esc(r.title)}"></div>
+      <div><label for="qt-contact">Cari</label><select id="qt-contact"><option value="">Yok</option>${contactOptions}</select></div>
+      <div><label for="qt-status">Durum</label><select id="qt-status">${statusOptions}</select></div>
+      <div style="grid-column:1/-1">
+        <div class="modal-section-title">Kalemler</div>
+        <div id="qt-items">${renderQuoteItemRows(fin)}</div>
+        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="addQuoteItemRow()">+ Kalem ekle</button>
+      </div>
+      <div style="grid-column:1/-1"><label for="qt-notes">Not</label><input id="qt-notes" value="${esc(r.notes)}"></div>
+    </div>
+  `;
+}
+
+function renderQuoteItemRows(fin) {
+  return quoteItemsState
+    .map(
+      (it, idx) => `
+        <div style="display:grid;grid-template-columns:${fin ? '2fr 1fr 1fr 1fr auto' : '2fr 1fr 1fr auto'};gap:6px;margin-bottom:6px;align-items:center">
+          <input placeholder="Ürün/hizmet adı" value="${esc(it.description)}" oninput="updateQuoteItem(${idx}, 'description', this.value)">
+          <input type="number" step="0.01" placeholder="Miktar" value="${it.quantity}" oninput="updateQuoteItem(${idx}, 'quantity', this.value)">
+          <input placeholder="Birim" value="${esc(it.unit)}" oninput="updateQuoteItem(${idx}, 'unit', this.value)">
+          ${fin ? `<input type="number" step="0.01" placeholder="Birim fiyat" value="${it.unit_price}" oninput="updateQuoteItem(${idx}, 'unit_price', this.value)">` : ''}
+          <button type="button" class="btn btn-danger btn-sm" onclick="removeQuoteItemRow(${idx})" ${quoteItemsState.length <= 1 ? 'disabled' : ''}>×</button>
+        </div>`,
+    )
+    .join('');
+}
+
+function updateQuoteItem(idx, field, value) {
+  if (!quoteItemsState[idx]) return;
+  quoteItemsState[idx][field] = field === 'description' || field === 'unit' ? value : parseFloat(value) || 0;
+}
+
+function addQuoteItemRow() {
+  quoteItemsState.push({ description: '', quantity: 1, unit: 'adet', unit_price: 0 });
+  const el = document.getElementById('qt-items');
+  if (el) el.innerHTML = renderQuoteItemRows(hasPerm('financials.view'));
+}
+
+function removeQuoteItemRow(idx) {
+  if (quoteItemsState.length <= 1) return;
+  quoteItemsState.splice(idx, 1);
+  const el = document.getElementById('qt-items');
+  if (el) el.innerHTML = renderQuoteItemRows(hasPerm('financials.view'));
+}
+
+async function submitQuote(id) {
+  try {
+    const body = {
+      title: document.getElementById('qt-title').value.trim(),
+      contact_id: document.getElementById('qt-contact').value || null,
+      status: document.getElementById('qt-status').value,
+      notes: document.getElementById('qt-notes').value.trim() || null,
+      items: quoteItemsState.map((it) => ({
+        description: it.description.trim(),
+        quantity: it.quantity,
+        unit: it.unit || 'adet',
+        unit_price: it.unit_price,
+      })),
+    };
+    if (!body.title || body.items.some((i) => !i.description || !i.quantity)) {
+      msgApp('Başlık ve tüm kalemlerin açıklama/miktarı zorunludur.', true);
+      return;
+    }
+    if (id) await api('/v1/quotes/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+    else await api('/v1/quotes', { method: 'POST', body: JSON.stringify(body) });
+    closeModal();
+    loadQuotes();
+    msgApp('Kaydedildi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function deleteQuote(id) {
+  if (!confirm('Bu teklif silinsin mi?')) return;
+  try {
+    await api('/v1/quotes/' + id, { method: 'DELETE' });
+    loadQuotes();
+    msgApp('Silindi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+/* ——— Yenilenen İşlemler ——— */
+let recurringAccountsCache = [];
+async function loadRecurringTransactions() {
+  const tb = document.getElementById('tb-recurring');
+  const btn = document.getElementById('btn-recurring-new');
+  if (btn) btn.classList.toggle('hidden', !hasPerm('treasury.manage'));
+  try {
+    msgApp('');
+    tb.innerHTML = tableLoadingRow(5);
+    const [res, accRes] = await Promise.all([
+      api('/v1/recurring-transactions'),
+      api('/v1/treasury-accounts').catch(() => ({ data: [] })),
+    ]);
+    recurringAccountsCache = Array.isArray(accRes) ? accRes : accRes.data || [];
+    const rows = res.data || [];
+    const freqLabel = { once: 'Tek seferlik', daily: 'Günlük', weekly: 'Haftalık', monthly: 'Aylık', yearly: 'Yıllık' };
+    tb.innerHTML =
+      rows.length === 0
+        ? emptyTableRow(5, 'Kayıt yok', 'Kira gibi sabit gider/gelirleri veya ileri tarihli işlemleri planlayın.', hasPerm('treasury.manage') ? 'Yeni kayıt' : null, hasPerm('treasury.manage') ? 'openRecurringModal()' : null)
+        : rows
+            .map(
+              (r) =>
+                `<tr><td><strong>${esc(r.name)}</strong></td><td>${r.direction === 'in' ? 'Gelir' : 'Gider'} · ${fmt(Number(r.amount))}</td><td>${esc(freqLabel[r.frequency] || r.frequency)}</td><td>${r.next_run_at ? fmtDate(r.next_run_at) : '—'}${r.is_active ? '' : ' (pasif)'}</td><td class="td-actions">${
+                  hasPerm('treasury.manage')
+                    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openRecurringModal(${r.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteRecurring(${r.id})" aria-label="Sil">Sil</button>`
+                    : '—'
+                }</td></tr>`,
+            )
+            .join('');
+  } catch (e) {
+    msgApp(e.message, true);
+    tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
+  }
+}
+
+async function openRecurringModal(id) {
+  let r = { direction: 'out', frequency: 'monthly' };
+  if (id) {
+    const res = await api('/v1/recurring-transactions');
+    r = (res.data || []).find((x) => x.id === id) || r;
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const accOptions = recurringAccountsCache
+    .map((a) => `<option value="${a.id}" ${r.treasury_account_id === a.id ? 'selected' : ''}>${esc(a.name)}</option>`)
+    .join('');
+  document.getElementById('modal-title').textContent = id ? 'Kaydı düzenle' : 'Yeni yenilenen işlem';
+  document.getElementById('modal-body').innerHTML = `
+    <div class="modal-form-grid modal-form-grid--2">
+      <input type="hidden" id="rt-id" value="${id || ''}">
+      <div style="grid-column:1/-1"><label for="rt-name">Ad *</label><input id="rt-name" value="${esc(r.name)}"></div>
+      <div><label for="rt-account">Kasa/Banka hesabı *</label><select id="rt-account" ${id ? 'disabled' : ''}>${accOptions}</select></div>
+      <div><label for="rt-dir">Yön *</label><select id="rt-dir" ${id ? 'disabled' : ''}><option value="in" ${r.direction === 'in' ? 'selected' : ''}>Gelir</option><option value="out" ${r.direction === 'out' ? 'selected' : ''}>Gider</option></select></div>
+      <div><label for="rt-amount">Tutar *</label><input type="number" step="0.01" id="rt-amount" value="${r.amount ?? ''}"></div>
+      <div><label for="rt-freq">Sıklık *</label><select id="rt-freq" ${id ? 'disabled' : ''}><option value="once" ${r.frequency === 'once' ? 'selected' : ''}>Tek seferlik (ileri tarihli)</option><option value="daily" ${r.frequency === 'daily' ? 'selected' : ''}>Günlük</option><option value="weekly" ${r.frequency === 'weekly' ? 'selected' : ''}>Haftalık</option><option value="monthly" ${(r.frequency ?? 'monthly') === 'monthly' ? 'selected' : ''}>Aylık</option><option value="yearly" ${r.frequency === 'yearly' ? 'selected' : ''}>Yıllık</option></select></div>
+      <div><label for="rt-start">Başlangıç tarihi *</label><input type="date" id="rt-start" value="${d10(r.start_date) || today}" ${id ? 'disabled' : ''}></div>
+      <div><label for="rt-end">Bitiş tarihi</label><input type="date" id="rt-end" value="${d10(r.end_date)}"></div>
+      <div style="grid-column:1/-1"><label for="rt-desc">Açıklama</label><input id="rt-desc" value="${esc(r.description)}"></div>
+      <div style="grid-column:1/-1"><label for="rt-notes">Not</label><input id="rt-notes" value="${esc(r.notes)}"></div>
+    </div>
+  `;
+  document.getElementById('modal-foot').innerHTML = footSaveCancel('submitRecurring(' + (id || 'null') + ')', 'Kaydet');
+  setModalWide(true);
+  showModal();
+}
+
+async function submitRecurring(id) {
+  try {
+    if (id) {
+      const body = {
+        name: document.getElementById('rt-name').value.trim(),
+        amount: parseFloat(document.getElementById('rt-amount').value) || 0,
+        end_date: document.getElementById('rt-end').value || null,
+        description: document.getElementById('rt-desc').value.trim() || null,
+        notes: document.getElementById('rt-notes').value.trim() || null,
+      };
+      await api('/v1/recurring-transactions/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+    } else {
+      const body = {
+        treasury_account_id: parseInt(document.getElementById('rt-account').value, 10),
+        name: document.getElementById('rt-name').value.trim(),
+        direction: document.getElementById('rt-dir').value,
+        amount: parseFloat(document.getElementById('rt-amount').value) || 0,
+        frequency: document.getElementById('rt-freq').value,
+        start_date: document.getElementById('rt-start').value,
+        end_date: document.getElementById('rt-end').value || null,
+        description: document.getElementById('rt-desc').value.trim() || null,
+        notes: document.getElementById('rt-notes').value.trim() || null,
+      };
+      await api('/v1/recurring-transactions', { method: 'POST', body: JSON.stringify(body) });
+    }
+    closeModal();
+    loadRecurringTransactions();
+    msgApp('Kaydedildi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function deleteRecurring(id) {
+  if (!confirm('Bu kayıt silinsin mi?')) return;
+  try {
+    await api('/v1/recurring-transactions/' + id, { method: 'DELETE' });
+    loadRecurringTransactions();
+    msgApp('Silindi.', false);
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+async function runDueRecurring() {
+  try {
+    const res = await api('/v1/recurring-transactions/run-due', { method: 'POST' });
+    msgApp(`${res.generated ?? 0} işlem üretildi.`, false);
+    loadRecurringTransactions();
+  } catch (e) {
+    msgApp(e.message, true);
+  }
+}
+
+/* ——— Döviz Kurları ——— */
+const EXCHANGE_CURRENCY_NAMES = { USD: 'Amerikan Doları', EUR: 'Euro', GBP: 'İngiliz Sterlini', JPY: 'Japon Yeni', CHF: 'İsviçre Frangı' };
+async function loadExchangeRates() {
+  const tb = document.getElementById('tb-exchange-rates');
+  const sub = document.getElementById('exchange-rates-updated');
+  try {
+    msgApp('');
+    tb.innerHTML = tableLoadingRow(2);
+    const res = await api('/v1/exchange-rates');
+    const rows = res.rates || [];
+    if (sub) sub.textContent = res.updated_at ? `Son güncelleme: ${new Date(res.updated_at).toLocaleString('tr-TR')}` : '';
+    tb.innerHTML =
+      rows.length === 0
+        ? emptyTableRow(2, 'Kur bilgisi alınamadı', 'İnternet bağlantınızı kontrol edip yeniden deneyin.', null, null)
+        : rows
+            .map((r) => `<tr><td>${esc(EXCHANGE_CURRENCY_NAMES[r.code] || r.code)} <span class="modal-hint">(${esc(r.code)})</span></td><td class="num">${fmt(Number(r.try_equivalent))}</td></tr>`)
+            .join('');
+  } catch (e) {
+    msgApp(e.message, true);
+    tb.innerHTML = emptyTableRow(2, 'Yüklenemedi', e.message, null, null);
+  }
+}
+
+/* ——— Hızlı Arama ——— */
+let searchDebounceTimer = null;
+function onSearchInput(value) {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => runSearch(value), 300);
+}
+
+async function runSearch(query) {
+  const box = document.getElementById('search-results');
+  if (!box) return;
+  const q = (query || '').trim();
+  if (q.length < 2) {
+    box.innerHTML = '<p class="card-lead">Aramak için en az 2 karakter yazın.</p>';
+    return;
+  }
+  box.innerHTML = '<p class="card-lead">Aranıyor…</p>';
+  try {
+    const res = await api('/v1/search?q=' + encodeURIComponent(q));
+    const groups = res.data || {};
+    const labels = { vehicles: 'Araçlar', contacts: 'Cariler', employees: 'Personel', partners: 'Ortaklar' };
+    const keys = Object.keys(labels).filter((k) => (groups[k] || []).length > 0);
+    if (keys.length === 0) {
+      box.innerHTML = '<p class="card-lead">Sonuç bulunamadı.</p>';
+      return;
+    }
+    box.innerHTML = keys
+      .map(
+        (k) => `
+        <div class="card" style="margin-bottom:var(--space-3)">
+          <h3 class="vdetail-section-title">${labels[k]} <span class="card-subcount">${groups[k].length}</span></h3>
+          <ul style="list-style:none;padding:0;margin:0">
+            ${groups[k].map((it) => `<li style="padding:8px 0;border-bottom:1px solid var(--border)"><strong>${esc(it.title)}</strong>${it.subtitle ? ` <span class="modal-hint">${esc(it.subtitle)}</span>` : ''}</li>`).join('')}
+          </ul>
+        </div>`,
+      )
+      .join('');
+  } catch (e) {
+    box.innerHTML = `<p class="modal-hint" style="color:var(--danger)">${esc(e.message)}</p>`;
+  }
+}
+
+/* ——— Yaklaşan İşler ——— */
+const UPCOMING_DUES_KIND_LABELS = {
+  instrument: 'Çek/Senet',
+  loan_installment: 'Kredi taksiti',
+  vehicle_compliance: 'Araç uyumluluk',
+};
+async function loadUpcomingDuesPage(days) {
+  const tb = document.getElementById('tb-upcoming-dues');
+  const d = days || parseInt(document.getElementById('ud-days')?.value || '30', 10);
+  try {
+    msgApp('');
+    tb.innerHTML = tableLoadingRow(4);
+    const res = await api('/v1/upcoming-dues?days=' + d);
+    const rows = res.items || [];
+    tb.innerHTML =
+      rows.length === 0
+        ? emptyTableRow(4, 'Yaklaşan işlem yok', `Önümüzdeki ${d} gün içinde vadesi gelen kayıt bulunamadı.`, null, null)
+        : rows
+            .map(
+              (r) =>
+                `<tr><td>${esc(UPCOMING_DUES_KIND_LABELS[r.kind] || r.kind)}</td><td>${esc(r.title || '—')}</td><td>${fmtDate(r.due_date)}</td><td class="num">${r.amount != null ? fmt(Number(r.amount)) : '—'}</td></tr>`,
+            )
+            .join('');
+  } catch (e) {
+    msgApp(e.message, true);
+    tb.innerHTML = emptyTableRow(4, 'Yüklenemedi', e.message, null, null);
   }
 }
