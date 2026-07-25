@@ -37,6 +37,7 @@ class ContactController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $canFin = FinancialVisibility::allowed($request);
         $data = $request->validate([
             'type' => ['required', 'in:customer,supplier,both'],
             'name' => ['required', 'string', 'max:255'],
@@ -44,6 +45,8 @@ class ContactController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'tax_id' => ['nullable', 'string', 'max:64'],
             'notes' => ['nullable', 'string'],
+            'risk_limit_amount' => $canFin ? ['nullable', 'numeric', 'min:0'] : ['prohibited'],
+            'risk_limit_action' => $canFin ? ['nullable', 'in:warn,block'] : ['prohibited'],
         ]);
 
         $contact = Contact::query()->create($data);
@@ -67,6 +70,7 @@ class ContactController extends Controller
 
     public function update(Request $request, Contact $contact): JsonResponse
     {
+        $canFin = FinancialVisibility::allowed($request);
         $data = $request->validate([
             'type' => ['sometimes', 'in:customer,supplier,both'],
             'name' => ['sometimes', 'string', 'max:255'],
@@ -74,6 +78,8 @@ class ContactController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'tax_id' => ['nullable', 'string', 'max:64'],
             'notes' => ['nullable', 'string'],
+            'risk_limit_amount' => $canFin ? ['nullable', 'numeric', 'min:0'] : ['prohibited'],
+            'risk_limit_action' => $canFin ? ['nullable', 'in:warn,block'] : ['prohibited'],
         ]);
 
         $contact->update($data);
@@ -98,6 +104,11 @@ class ContactController extends Controller
             'description' => ['nullable', 'string'],
             'amount' => ['required', 'numeric'],
         ]);
+
+        $prospectiveBalance = (float) $contact->balance + (float) $data['amount'];
+        if ($contact->wouldExceedBlockedRiskLimit($prospectiveBalance)) {
+            abort(422, 'Bu işlem carinin tanımlı risk limitini aşıyor. İşlem engellendi.');
+        }
 
         $movement = DB::transaction(function () use ($contact, $data): ContactMovement {
             $movement = $contact->movements()->create([
