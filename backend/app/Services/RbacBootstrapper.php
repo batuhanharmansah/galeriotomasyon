@@ -35,6 +35,12 @@ class RbacBootstrapper
         'users.manage',
         'partners.view',
         'partners.manage',
+        'fixed_assets.view',
+        'fixed_assets.manage',
+        'products.view',
+        'products.manage',
+        'quotes.view',
+        'quotes.manage',
     ];
 
     public static function syncGlobalPermissions(): void

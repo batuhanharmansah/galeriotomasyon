@@ -537,6 +537,8 @@ export type Contact = {
   tax_id?: string | null;
   notes?: string | null;
   balance?: number | string | null;
+  risk_limit_amount?: number | string | null;
+  risk_limit_action?: 'warn' | 'block' | string | null;
 };
 
 export function listContacts(token: string, tenantId: number): Promise<Paginated<Contact>> {
@@ -561,7 +563,16 @@ export function getContact(token: string, tenantId: number, id: number): Promise
 export function createContact(
   token: string,
   tenantId: number,
-  body: { type: string; name: string; phone?: string | null; email?: string | null; tax_id?: string | null; notes?: string | null },
+  body: {
+    type: string;
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+    tax_id?: string | null;
+    notes?: string | null;
+    risk_limit_amount?: number | null;
+    risk_limit_action?: 'warn' | 'block' | null;
+  },
 ): Promise<Contact> {
   return apiFetch<Contact>('/v1/contacts', { method: 'POST', token, tenantId, body: JSON.stringify(body) });
 }
@@ -851,10 +862,18 @@ export type PayrollPayment = {
 export type Employee = {
   id: number;
   name: string;
+  tc_no?: string | null;
+  title?: string | null;
+  department?: string | null;
   phone?: string | null;
   email?: string | null;
   hire_date?: string | null;
   salary_amount?: number | string | null;
+  bank_name?: string | null;
+  iban?: string | null;
+  payment_cycle?: number | null;
+  payment_period?: 'day' | 'week' | 'month' | 'year' | string | null;
+  opening_balance?: number | string | null;
   notes?: string | null;
   payrollPayments?: PayrollPayment[];
 };
@@ -869,10 +888,18 @@ export function getEmployee(token: string, tenantId: number, id: number): Promis
 
 export type EmployeeInput = {
   name: string;
+  tc_no?: string | null;
+  title?: string | null;
+  department?: string | null;
   phone?: string | null;
   email?: string | null;
   hire_date?: string | null;
   salary_amount?: number | null;
+  bank_name?: string | null;
+  iban?: string | null;
+  payment_cycle?: number | null;
+  payment_period?: 'day' | 'week' | 'month' | 'year' | null;
+  opening_balance?: number | null;
   notes?: string | null;
 };
 
@@ -992,4 +1019,387 @@ export function updateTenantMemberPermissions(
 
 export function logoutRequest(token: string): Promise<void> {
   return apiFetch<void>('/v1/logout', { method: 'POST', token });
+}
+
+/* ------------------------------------------------------------------ */
+/* Yenilenen / ileri tarihli işlemler                                  */
+/* ------------------------------------------------------------------ */
+
+export type RecurringTransaction = {
+  id: number;
+  treasury_account_id: number;
+  treasury_account?: { id: number; name: string };
+  name: string;
+  direction: 'in' | 'out';
+  amount: number | string;
+  frequency: 'once' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+  day_of_month?: number | null;
+  start_date: string;
+  end_date?: string | null;
+  next_run_at: string;
+  last_generated_at?: string | null;
+  description?: string | null;
+  notes?: string | null;
+  is_active: boolean;
+};
+
+export type RecurringTransactionInput = {
+  treasury_account_id: number;
+  name: string;
+  direction: 'in' | 'out';
+  amount: number;
+  frequency: 'once' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+  day_of_month?: number | null;
+  start_date: string;
+  end_date?: string | null;
+  description?: string | null;
+  notes?: string | null;
+};
+
+export function listRecurringTransactions(
+  token: string,
+  tenantId: number,
+  upcoming = false,
+): Promise<{ data: RecurringTransaction[] }> {
+  const q = upcoming ? '?upcoming=1' : '';
+  return apiFetch<{ data: RecurringTransaction[] }>(`/v1/recurring-transactions${q}`, { token, tenantId });
+}
+
+export function createRecurringTransaction(token: string, tenantId: number, body: RecurringTransactionInput): Promise<RecurringTransaction> {
+  return apiFetch<RecurringTransaction>('/v1/recurring-transactions', { method: 'POST', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function updateRecurringTransaction(
+  token: string,
+  tenantId: number,
+  id: number,
+  body: Partial<{ name: string; amount: number; end_date: string | null; description: string | null; notes: string | null; is_active: boolean }>,
+): Promise<RecurringTransaction> {
+  return apiFetch<RecurringTransaction>(`/v1/recurring-transactions/${id}`, { method: 'PATCH', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function deleteRecurringTransaction(token: string, tenantId: number, id: number): Promise<void> {
+  return apiFetch<void>(`/v1/recurring-transactions/${id}`, { method: 'DELETE', token, tenantId });
+}
+
+/* ------------------------------------------------------------------ */
+/* Çek/senet belgeleri                                                 */
+/* ------------------------------------------------------------------ */
+
+export function listInstrumentDocuments(token: string, tenantId: number, instrumentId: number): Promise<{ data: VehicleDocument[] }> {
+  return apiFetch<{ data: VehicleDocument[] }>(`/v1/instruments/${instrumentId}/documents`, { token, tenantId });
+}
+
+export function uploadInstrumentDocuments(
+  token: string,
+  tenantId: number,
+  instrumentId: number,
+  files: Array<{ uri: string; name: string; type: string }>,
+): Promise<{ data: VehicleDocument[] }> {
+  const form = new FormData();
+  files.forEach((f) => form.append('documents[]', f as unknown as Blob));
+  return apiFetch<{ data: VehicleDocument[] }>(`/v1/instruments/${instrumentId}/documents`, { method: 'POST', token, tenantId, body: form });
+}
+
+export function deleteInstrumentDocument(token: string, tenantId: number, instrumentId: number, documentId: number): Promise<void> {
+  return apiFetch<void>(`/v1/instruments/${instrumentId}/documents/${documentId}`, { method: 'DELETE', token, tenantId });
+}
+
+/* ------------------------------------------------------------------ */
+/* Bütçe planlama                                                      */
+/* ------------------------------------------------------------------ */
+
+export type Budget = {
+  id: number;
+  name: string;
+  type: 'income' | 'expense';
+  expense_category_id?: number | null;
+  category?: { id: number; name: string } | null;
+  amount: number | string | null;
+  spent?: number | string | null;
+  start_date: string;
+  end_date?: string | null;
+};
+
+export function listBudgets(token: string, tenantId: number): Promise<{ data: Budget[] }> {
+  return apiFetch<{ data: Budget[] }>('/v1/budgets', { token, tenantId });
+}
+
+export function createBudget(
+  token: string,
+  tenantId: number,
+  body: { name: string; type: 'income' | 'expense'; expense_category_id?: number | null; amount: number; start_date: string; end_date?: string | null },
+): Promise<Budget> {
+  return apiFetch<Budget>('/v1/budgets', { method: 'POST', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function updateBudget(token: string, tenantId: number, id: number, body: Partial<Budget>): Promise<Budget> {
+  return apiFetch<Budget>(`/v1/budgets/${id}`, { method: 'PATCH', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function deleteBudget(token: string, tenantId: number, id: number): Promise<void> {
+  return apiFetch<void>(`/v1/budgets/${id}`, { method: 'DELETE', token, tenantId });
+}
+
+/* ------------------------------------------------------------------ */
+/* Demirbaş takibi                                                     */
+/* ------------------------------------------------------------------ */
+
+export type FixedAsset = {
+  id: number;
+  name: string;
+  category?: string | null;
+  description?: string | null;
+  purchase_price?: number | string | null;
+  purchase_date?: string | null;
+  current_value?: number | string | null;
+  useful_life_years?: number | null;
+};
+
+export function listFixedAssets(token: string, tenantId: number): Promise<Paginated<FixedAsset>> {
+  return apiFetch<Paginated<FixedAsset>>('/v1/fixed-assets?per_page=100', { token, tenantId });
+}
+
+export function createFixedAsset(token: string, tenantId: number, body: Partial<FixedAsset> & { name: string }): Promise<FixedAsset> {
+  return apiFetch<FixedAsset>('/v1/fixed-assets', { method: 'POST', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function updateFixedAsset(token: string, tenantId: number, id: number, body: Partial<FixedAsset>): Promise<FixedAsset> {
+  return apiFetch<FixedAsset>(`/v1/fixed-assets/${id}`, { method: 'PATCH', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function deleteFixedAsset(token: string, tenantId: number, id: number): Promise<void> {
+  return apiFetch<void>(`/v1/fixed-assets/${id}`, { method: 'DELETE', token, tenantId });
+}
+
+/* ------------------------------------------------------------------ */
+/* Dijital cüzdan                                                      */
+/* ------------------------------------------------------------------ */
+
+export type DigitalWallet = {
+  id: number;
+  title: string;
+  description?: string | null;
+  bank_name?: string | null;
+  account_holder?: string | null;
+  iban?: string | null;
+};
+
+export function listDigitalWallets(token: string, tenantId: number): Promise<{ data: DigitalWallet[] }> {
+  return apiFetch<{ data: DigitalWallet[] }>('/v1/digital-wallets', { token, tenantId });
+}
+
+export function createDigitalWallet(token: string, tenantId: number, body: Partial<DigitalWallet> & { title: string }): Promise<DigitalWallet> {
+  return apiFetch<DigitalWallet>('/v1/digital-wallets', { method: 'POST', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function updateDigitalWallet(token: string, tenantId: number, id: number, body: Partial<DigitalWallet>): Promise<DigitalWallet> {
+  return apiFetch<DigitalWallet>(`/v1/digital-wallets/${id}`, { method: 'PATCH', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function deleteDigitalWallet(token: string, tenantId: number, id: number): Promise<void> {
+  return apiFetch<void>(`/v1/digital-wallets/${id}`, { method: 'DELETE', token, tenantId });
+}
+
+/* ------------------------------------------------------------------ */
+/* Döviz kurları                                                       */
+/* ------------------------------------------------------------------ */
+
+export type ExchangeRate = { code: string; try_equivalent: number };
+export type ExchangeRatesResponse = { updated_at: string; base: string; rates: ExchangeRate[] };
+
+export function getExchangeRates(token: string, tenantId: number): Promise<ExchangeRatesResponse> {
+  return apiFetch<ExchangeRatesResponse>('/v1/exchange-rates', { token, tenantId });
+}
+
+/* ------------------------------------------------------------------ */
+/* Ürün yönetimi                                                       */
+/* ------------------------------------------------------------------ */
+
+export type Product = {
+  id: number;
+  name: string;
+  sku?: string | null;
+  barcode?: string | null;
+  unit?: string | null;
+  purchase_price?: number | string | null;
+  sale_price?: number | string | null;
+  stock_quantity?: number | string | null;
+  category?: string | null;
+  brand?: string | null;
+  description?: string | null;
+  is_active?: boolean;
+};
+
+export function listProducts(token: string, tenantId: number): Promise<Paginated<Product>> {
+  return apiFetch<Paginated<Product>>('/v1/products?per_page=100', { token, tenantId });
+}
+
+export function createProduct(token: string, tenantId: number, body: Partial<Product> & { name: string }): Promise<Product> {
+  return apiFetch<Product>('/v1/products', { method: 'POST', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function updateProduct(token: string, tenantId: number, id: number, body: Partial<Product>): Promise<Product> {
+  return apiFetch<Product>(`/v1/products/${id}`, { method: 'PATCH', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function deleteProduct(token: string, tenantId: number, id: number): Promise<void> {
+  return apiFetch<void>(`/v1/products/${id}`, { method: 'DELETE', token, tenantId });
+}
+
+export function adjustProductStock(
+  token: string,
+  tenantId: number,
+  id: number,
+  body: { direction: 'in' | 'out'; quantity: number },
+): Promise<Product> {
+  return apiFetch<Product>(`/v1/products/${id}/adjust-stock`, { method: 'POST', token, tenantId, body: JSON.stringify(body) });
+}
+
+/* ------------------------------------------------------------------ */
+/* Teklif yönetimi                                                     */
+/* ------------------------------------------------------------------ */
+
+export type QuoteItem = {
+  id?: number;
+  description: string;
+  quantity: number | string;
+  unit?: string | null;
+  unit_price: number | string | null;
+};
+
+export type Quote = {
+  id: number;
+  title: string;
+  contact_id?: number | null;
+  contact?: { id: number; name: string } | null;
+  currency?: string | null;
+  status: 'draft' | 'sent' | 'accepted' | 'rejected' | string;
+  notes?: string | null;
+  total?: number | string | null;
+  items?: QuoteItem[];
+};
+
+export function listQuotes(token: string, tenantId: number): Promise<Paginated<Quote>> {
+  return apiFetch<Paginated<Quote>>('/v1/quotes?per_page=100', { token, tenantId });
+}
+
+export function getQuote(token: string, tenantId: number, id: number): Promise<Quote> {
+  return apiFetch<Quote>(`/v1/quotes/${id}`, { token, tenantId });
+}
+
+export function createQuote(
+  token: string,
+  tenantId: number,
+  body: { title: string; contact_id?: number | null; status?: string; notes?: string | null; items: QuoteItem[] },
+): Promise<Quote> {
+  return apiFetch<Quote>('/v1/quotes', { method: 'POST', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function updateQuote(
+  token: string,
+  tenantId: number,
+  id: number,
+  body: Partial<{ title: string; contact_id: number | null; status: string; notes: string | null; items: QuoteItem[] }>,
+): Promise<Quote> {
+  return apiFetch<Quote>(`/v1/quotes/${id}`, { method: 'PATCH', token, tenantId, body: JSON.stringify(body) });
+}
+
+export function deleteQuote(token: string, tenantId: number, id: number): Promise<void> {
+  return apiFetch<void>(`/v1/quotes/${id}`, { method: 'DELETE', token, tenantId });
+}
+
+/* ------------------------------------------------------------------ */
+/* Hızlı arama                                                         */
+/* ------------------------------------------------------------------ */
+
+export type SearchResultItem = { id: number; title: string; subtitle?: string | null };
+export type SearchResponse = {
+  data: {
+    vehicles?: SearchResultItem[];
+    contacts?: SearchResultItem[];
+    employees?: SearchResultItem[];
+    partners?: SearchResultItem[];
+  };
+};
+
+export function search(token: string, tenantId: number, query: string): Promise<SearchResponse> {
+  return apiFetch<SearchResponse>(`/v1/search?q=${encodeURIComponent(query)}`, { token, tenantId });
+}
+
+/* ------------------------------------------------------------------ */
+/* Raporlar                                                            */
+/* ------------------------------------------------------------------ */
+
+export type FinancialPeriodReport = {
+  period: string;
+  period_label: string;
+  range: { from: string; to: string };
+  treasury: {
+    cash_in: number;
+    cash_out: number;
+    net_cash_movement: number;
+    movement_count: number;
+    movement_lines_shown: number;
+  };
+  vehicle_sales: { sold_count: number; profit_from_sales: number };
+  expenses: { total: number; line_count: number; lines_shown: number };
+  profit_loss: {
+    gross_vehicle_profit: number;
+    expense_total: number;
+    net_operating_estimate: number;
+  };
+  treasury_movements: Array<{
+    id: number;
+    direction: string;
+    amount: number;
+    description?: string | null;
+    occurred_at?: string | null;
+  }>;
+  expense_lines: Array<{ id: number; amount: number; description?: string | null; occurred_at?: string | null }>;
+};
+
+export type FinancialPeriodParams = {
+  period?: 'week' | 'month' | 'year' | 'custom';
+  anchor?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+};
+
+function financialPeriodQuery(params: FinancialPeriodParams = {}): string {
+  const q = new URLSearchParams();
+  if (params.period) q.set('period', params.period);
+  if (params.anchor) q.set('anchor', params.anchor);
+  if (params.from) q.set('from', params.from);
+  if (params.to) q.set('to', params.to);
+  if (params.limit) q.set('limit', String(params.limit));
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
+
+export function getFinancialPeriodReport(
+  token: string,
+  tenantId: number,
+  params: FinancialPeriodParams = {},
+): Promise<FinancialPeriodReport> {
+  return apiFetch<FinancialPeriodReport>(`/v1/reports/financial-period${financialPeriodQuery(params)}`, {
+    token,
+    tenantId,
+  });
+}
+
+export function reportDownloadUrl(
+  kind: 'monthly-profit-pdf' | 'monthly-profit-xlsx' | 'financial-period-pdf',
+  params: (FinancialPeriodParams & { month?: string }) = {},
+): string {
+  if (kind === 'monthly-profit-pdf') {
+    const q = params.month ? `?month=${encodeURIComponent(params.month)}` : '';
+    return `${API_BASE_URL}/api/v1/reports/monthly-profit.pdf${q}`;
+  }
+  if (kind === 'monthly-profit-xlsx') {
+    const q = params.month ? `?month=${encodeURIComponent(params.month)}` : '';
+    return `${API_BASE_URL}/api/v1/reports/monthly-profit.xlsx${q}`;
+  }
+  return `${API_BASE_URL}/api/v1/reports/financial-period.pdf${financialPeriodQuery(params)}`;
 }

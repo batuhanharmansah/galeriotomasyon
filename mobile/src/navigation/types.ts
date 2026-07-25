@@ -40,6 +40,16 @@ export type MoreStackParamList = {
   Activity: undefined;
   Team: undefined;
   Reminders: undefined;
+  RecurringTransactions: undefined;
+  Helpers: undefined;
+  Budgets: undefined;
+  FixedAssets: undefined;
+  DigitalWallets: undefined;
+  ExchangeRates: undefined;
+  Products: undefined;
+  Quotes: undefined;
+  Search: undefined;
+  Reports: undefined;
 };
 
 export type RootStackParamList = {

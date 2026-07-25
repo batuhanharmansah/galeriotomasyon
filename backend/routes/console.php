@@ -9,4 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('galeri:dispatch-reminders')->hourly();
+Schedule::command('galeri:generate-recurring-transactions')->hourly();
 Schedule::command('galeri:prune-audit-logs')->weeklyOn(0, '03:10');

@@ -154,7 +154,7 @@ function CreateAccountSheet({
 
   return (
     <FormSheet visible={visible} title="Hesap ekle" onClose={onClose} onSave={submit} saving={saving}>
-      <EnumPicker label="Tür" value={type} options={{ cash: 'Kasa', bank: 'Banka' }} onChange={setType} />
+      <EnumPicker label="Tür" value={type} options={TREASURY_TYPE_LABELS} onChange={setType} />
       <LabeledInput label="Hesap adı *" value={name} onChangeText={setName} placeholder="Örn. Merkez Kasa" />
       {type === 'bank' ? (
         <>

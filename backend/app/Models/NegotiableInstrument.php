@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class NegotiableInstrument extends Model
 {
@@ -28,5 +29,10 @@ class NegotiableInstrument extends Model
             'amount' => 'decimal:2',
             'due_date' => 'date',
         ];
+    }
+
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable');
     }
 }

@@ -5,10 +5,19 @@ use App\Http\Controllers\Api\V1\AnalyticsController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
+use App\Http\Controllers\Api\V1\BudgetController;
 use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\DailyCloseController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DigitalWalletController;
 use App\Http\Controllers\Api\V1\EmployeeController;
+use App\Http\Controllers\Api\V1\ExchangeRateController;
+use App\Http\Controllers\Api\V1\FixedAssetController;
+use App\Http\Controllers\Api\V1\InstrumentDocumentController;
+use App\Http\Controllers\Api\V1\ProductController;
+use App\Http\Controllers\Api\V1\QuoteController;
+use App\Http\Controllers\Api\V1\RecurringTransactionController;
+use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\UpcomingDuesController;
 use App\Http\Controllers\Api\V1\VehicleDocumentController;
 use App\Http\Controllers\Api\V1\ExpenseController;
@@ -46,6 +55,8 @@ Route::prefix('v1')->group(function (): void {
         Route::middleware('tenant')->group(function (): void {
             Route::get('/permissions', PermissionsController::class);
             Route::get('/dashboard', DashboardController::class)->middleware('permission:dashboard.view');
+            Route::get('/search', SearchController::class)->middleware('permission:dashboard.view');
+            Route::get('/exchange-rates', ExchangeRateController::class)->middleware('permission:dashboard.view');
             Route::get('/daily-close', DailyCloseController::class)->middleware('permission:dashboard.view');
             Route::get('/upcoming-dues', UpcomingDuesController::class)->middleware('permission:dashboard.view');
 
@@ -76,6 +87,22 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('/treasury-accounts/{treasury_account}', [TreasuryAccountController::class, 'destroy'])->middleware('permission:treasury.manage');
             Route::post('/treasury-accounts/{treasury_account}/movements', [TreasuryAccountController::class, 'movement'])->middleware('permission:treasury.manage');
             Route::post('/treasury-transfers', [TreasuryAccountController::class, 'transfer'])->middleware('permission:treasury.manage');
+
+            Route::get('/recurring-transactions', [RecurringTransactionController::class, 'index'])->middleware('permission:treasury.view');
+            Route::post('/recurring-transactions', [RecurringTransactionController::class, 'store'])->middleware('permission:treasury.manage');
+            Route::patch('/recurring-transactions/{recurring_transaction}', [RecurringTransactionController::class, 'update'])->middleware('permission:treasury.manage');
+            Route::delete('/recurring-transactions/{recurring_transaction}', [RecurringTransactionController::class, 'destroy'])->middleware('permission:treasury.manage');
+            Route::post('/recurring-transactions/run-due', [RecurringTransactionController::class, 'runDue'])->middleware('permission:treasury.manage');
+
+            Route::get('/budgets', [BudgetController::class, 'index'])->middleware('permission:treasury.view');
+            Route::post('/budgets', [BudgetController::class, 'store'])->middleware('permission:treasury.manage');
+            Route::patch('/budgets/{budget}', [BudgetController::class, 'update'])->middleware('permission:treasury.manage');
+            Route::delete('/budgets/{budget}', [BudgetController::class, 'destroy'])->middleware('permission:treasury.manage');
+
+            Route::get('/digital-wallets', [DigitalWalletController::class, 'index'])->middleware('permission:treasury.view');
+            Route::post('/digital-wallets', [DigitalWalletController::class, 'store'])->middleware('permission:treasury.manage');
+            Route::patch('/digital-wallets/{digital_wallet}', [DigitalWalletController::class, 'update'])->middleware('permission:treasury.manage');
+            Route::delete('/digital-wallets/{digital_wallet}', [DigitalWalletController::class, 'destroy'])->middleware('permission:treasury.manage');
 
             Route::get('/vehicles', [VehicleController::class, 'index'])->middleware('permission:vehicles.view');
             Route::post('/vehicles', [VehicleController::class, 'store'])->middleware('permission:vehicles.manage');
@@ -119,6 +146,9 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/instruments/{negotiable_instrument}', [NegotiableInstrumentController::class, 'show'])->middleware('permission:instruments.view');
             Route::patch('/instruments/{negotiable_instrument}', [NegotiableInstrumentController::class, 'update'])->middleware('permission:instruments.manage');
             Route::delete('/instruments/{negotiable_instrument}', [NegotiableInstrumentController::class, 'destroy'])->middleware('permission:instruments.manage');
+            Route::get('/instruments/{negotiable_instrument}/documents', [InstrumentDocumentController::class, 'index'])->middleware('permission:instruments.view');
+            Route::post('/instruments/{negotiable_instrument}/documents', [InstrumentDocumentController::class, 'store'])->middleware('permission:instruments.manage');
+            Route::delete('/instruments/{negotiable_instrument}/documents/{document}', [InstrumentDocumentController::class, 'destroy'])->middleware('permission:instruments.manage');
 
             Route::get('/loans', [LoanController::class, 'index'])->middleware('permission:loans.view');
             Route::post('/loans', [LoanController::class, 'store'])->middleware('permission:loans.manage');
@@ -126,6 +156,23 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/loans/{loan}', [LoanController::class, 'update'])->middleware('permission:loans.manage');
             Route::delete('/loans/{loan}', [LoanController::class, 'destroy'])->middleware('permission:loans.manage');
             Route::post('/loan-installments/{loan_installment}/pay', [LoanController::class, 'payInstallment'])->middleware('permission:loans.manage');
+
+            Route::get('/fixed-assets', [FixedAssetController::class, 'index'])->middleware('permission:fixed_assets.view');
+            Route::post('/fixed-assets', [FixedAssetController::class, 'store'])->middleware('permission:fixed_assets.manage');
+            Route::patch('/fixed-assets/{fixed_asset}', [FixedAssetController::class, 'update'])->middleware('permission:fixed_assets.manage');
+            Route::delete('/fixed-assets/{fixed_asset}', [FixedAssetController::class, 'destroy'])->middleware('permission:fixed_assets.manage');
+
+            Route::get('/products', [ProductController::class, 'index'])->middleware('permission:products.view');
+            Route::post('/products', [ProductController::class, 'store'])->middleware('permission:products.manage');
+            Route::patch('/products/{product}', [ProductController::class, 'update'])->middleware('permission:products.manage');
+            Route::delete('/products/{product}', [ProductController::class, 'destroy'])->middleware('permission:products.manage');
+            Route::post('/products/{product}/adjust-stock', [ProductController::class, 'adjustStock'])->middleware('permission:products.manage');
+
+            Route::get('/quotes', [QuoteController::class, 'index'])->middleware('permission:quotes.view');
+            Route::post('/quotes', [QuoteController::class, 'store'])->middleware('permission:quotes.manage');
+            Route::get('/quotes/{quote}', [QuoteController::class, 'show'])->middleware('permission:quotes.view');
+            Route::patch('/quotes/{quote}', [QuoteController::class, 'update'])->middleware('permission:quotes.manage');
+            Route::delete('/quotes/{quote}', [QuoteController::class, 'destroy'])->middleware('permission:quotes.manage');
 
             Route::get('/employees', [EmployeeController::class, 'index'])->middleware('permission:employees.view');
             Route::post('/employees', [EmployeeController::class, 'store'])->middleware('permission:employees.manage');

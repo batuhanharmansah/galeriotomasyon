@@ -49,7 +49,7 @@ class TreasuryAccountController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'type' => ['required', 'in:cash,bank'],
+            'type' => ['required', 'in:cash,bank,credit_card,savings'],
             'name' => ['required', 'string', 'max:255'],
             'iban' => ['nullable', 'string', 'max:64'],
             'bank_name' => ['nullable', 'string', 'max:255'],

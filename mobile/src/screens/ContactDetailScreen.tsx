@@ -130,6 +130,15 @@ export function ContactDetailScreen({ route, navigation }: Props) {
           {bal > 0 ? '+' : ''}{formatMoney(bal)} ₺
         </Text>
         {data.tax_id ? <Text style={styles.sub}>Vergi no: {data.tax_id}</Text> : null}
+        {data.risk_limit_amount != null ? (
+          <View style={{ marginTop: spacing.sm }}>
+            <Badge
+              label={`Risk limiti: ${formatMoney(data.risk_limit_amount)} ₺ ${data.risk_limit_action === 'block' ? '(engeller)' : '(uyarır)'}${bal > Number(data.risk_limit_amount) ? ' — AŞILDI' : ''}`}
+              bg={bal > Number(data.risk_limit_amount) ? 'rgba(248,113,113,0.2)' : 'rgba(148,163,184,0.18)'}
+              fg={bal > Number(data.risk_limit_amount) ? '#fca5a5' : '#cbd5e1'}
+            />
+          </View>
+        ) : null}
         {data.notes ? <Text style={[styles.sub, { marginTop: spacing.sm }]}>{data.notes}</Text> : null}
       </Card>
 
@@ -226,12 +235,16 @@ function EditContactSheet({
   token: string | null;
   tenantId: number | null;
 }) {
+  const { hasPermission } = useAuth();
+  const canFin = hasPermission('financials.view');
   const [type, setType] = useState(contact.type);
   const [name, setName] = useState(contact.name);
   const [phone, setPhone] = useState(contact.phone ?? '');
   const [email, setEmail] = useState(contact.email ?? '');
   const [taxId, setTaxId] = useState(contact.tax_id ?? '');
   const [notes, setNotes] = useState(contact.notes ?? '');
+  const [riskLimitAmount, setRiskLimitAmount] = useState(contact.risk_limit_amount != null ? String(contact.risk_limit_amount) : '');
+  const [riskLimitAction, setRiskLimitAction] = useState<'warn' | 'block'>((contact.risk_limit_action as 'warn' | 'block') ?? 'warn');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -242,6 +255,8 @@ function EditContactSheet({
     setEmail(contact.email ?? '');
     setTaxId(contact.tax_id ?? '');
     setNotes(contact.notes ?? '');
+    setRiskLimitAmount(contact.risk_limit_amount != null ? String(contact.risk_limit_amount) : '');
+    setRiskLimitAction((contact.risk_limit_action as 'warn' | 'block') ?? 'warn');
     setSaving(false);
   }, [visible, contact]);
 
@@ -260,6 +275,12 @@ function EditContactSheet({
         email: email.trim() || null,
         tax_id: taxId.trim() || null,
         notes: notes.trim() || null,
+        ...(canFin
+          ? {
+              risk_limit_amount: riskLimitAmount ? parseFloat(riskLimitAmount.replace(',', '.')) : null,
+              risk_limit_action: riskLimitAction,
+            }
+          : {}),
       });
       onSaved();
     } catch (e) {
@@ -267,7 +288,7 @@ function EditContactSheet({
     } finally {
       setSaving(false);
     }
-  }, [token, tenantId, contact.id, type, name, phone, email, taxId, notes, onSaved]);
+  }, [token, tenantId, contact.id, type, name, phone, email, taxId, notes, riskLimitAmount, riskLimitAction, canFin, onSaved]);
 
   return (
     <FormSheet visible={visible} title="Cariyi düzenle" onClose={onClose} onSave={submit} saving={saving}>
@@ -276,6 +297,23 @@ function EditContactSheet({
       <LabeledInput label="Telefon" value={phone} onChangeText={setPhone} placeholder="—" keyboardType="phone-pad" />
       <LabeledInput label="E-posta" value={email} onChangeText={setEmail} placeholder="—" keyboardType="email-address" autoCapitalize="none" />
       <LabeledInput label="Vergi no" value={taxId} onChangeText={setTaxId} placeholder="—" />
+      {canFin ? (
+        <>
+          <LabeledInput
+            label="Risk (borç) limiti (₺)"
+            value={riskLimitAmount}
+            onChangeText={setRiskLimitAmount}
+            placeholder="Limitsiz"
+            keyboardType="decimal-pad"
+          />
+          <EnumPicker
+            label="Limit aşılırsa"
+            value={riskLimitAction}
+            options={{ warn: 'Sadece uyar', block: 'İşlemi engelle' }}
+            onChange={(v) => setRiskLimitAction(v as 'warn' | 'block')}
+          />
+        </>
+      ) : null}
       <LabeledInput label="Not" value={notes} onChangeText={setNotes} placeholder="—" multiline />
     </FormSheet>
   );

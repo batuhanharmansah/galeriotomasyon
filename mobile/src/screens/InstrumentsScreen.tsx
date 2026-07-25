@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
 import { Screen } from '../components/Screen';
 import { Header } from '../components/Header';
 import { Card } from '../components/Card';
@@ -15,10 +16,14 @@ import { useAuth } from '../auth/AuthContext';
 import {
   createInstrument,
   deleteInstrument,
+  deleteInstrumentDocument,
+  listInstrumentDocuments,
   listInstruments,
   updateInstrument,
+  uploadInstrumentDocuments,
   type Instrument,
   type InstrumentInput,
+  type VehicleDocument,
 } from '../api';
 import {
   INSTRUMENT_DIRECTION_LABELS,
@@ -156,6 +161,18 @@ function InstrumentFormSheet({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [documents, setDocuments] = useState<VehicleDocument[]>([]);
+  const [uploadingDocs, setUploadingDocs] = useState(false);
+
+  const reloadDocuments = useCallback(async () => {
+    if (!token || !tenantId || !instrument) return;
+    try {
+      const res = await listInstrumentDocuments(token, tenantId, instrument.id);
+      setDocuments(res.data);
+    } catch {
+      /* sessizce yut, belge listesi ikincil bilgi */
+    }
+  }, [token, tenantId, instrument]);
 
   useEffect(() => {
     if (!visible) return;
@@ -170,7 +187,51 @@ function InstrumentFormSheet({
     setNotes(instrument?.notes ?? '');
     setSaving(false);
     setDeleting(false);
-  }, [visible, instrument, today]);
+    setDocuments([]);
+    if (instrument) void reloadDocuments();
+  }, [visible, instrument, today, reloadDocuments]);
+
+  const addDocuments = useCallback(async () => {
+    if (!token || !tenantId || !instrument) return;
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/heic', 'image/heif'],
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || result.assets.length === 0) return;
+      setUploadingDocs(true);
+      const files = result.assets.map((a) => ({ uri: a.uri, name: a.name, type: a.mimeType || 'application/octet-stream' }));
+      await uploadInstrumentDocuments(token, tenantId, instrument.id, files);
+      await reloadDocuments();
+    } catch (e) {
+      Alert.alert('Hata', e instanceof Error ? e.message : 'Belge yüklenemedi.');
+    } finally {
+      setUploadingDocs(false);
+    }
+  }, [token, tenantId, instrument, reloadDocuments]);
+
+  const removeDocument = useCallback(
+    (docId: number) => {
+      if (!token || !tenantId || !instrument) return;
+      Alert.alert('Sil', 'Bu belge silinsin mi?', [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Sil',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteInstrumentDocument(token, tenantId, instrument.id, docId);
+              await reloadDocuments();
+            } catch (e) {
+              Alert.alert('Hata', e instanceof Error ? e.message : 'Silinemedi.');
+            }
+          },
+        },
+      ]);
+    },
+    [token, tenantId, instrument, reloadDocuments],
+  );
 
   const submit = useCallback(async () => {
     if (!token || !tenantId) return;
@@ -254,6 +315,26 @@ function InstrumentFormSheet({
       <LabeledInput label="Banka" value={bankName} onChangeText={setBankName} placeholder="—" />
       <LabeledInput label="Seri no" value={serialNumber} onChangeText={setSerialNumber} placeholder="—" />
       <LabeledInput label="Not" value={notes} onChangeText={setNotes} placeholder="—" multiline />
+      {instrument ? (
+        <View style={{ gap: spacing.sm }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={styles.docTitle}>Belgeler ({documents.length})</Text>
+            <Pressable onPress={addDocuments} disabled={uploadingDocs} style={({ pressed }) => [styles.docAddBtn, (pressed || uploadingDocs) && { opacity: 0.8 }]}>
+              {uploadingDocs ? <ActivityIndicator color={palette.textStrong} size="small" /> : <Ionicons name="add" size={16} color={palette.textStrong} />}
+              <Text style={styles.docAddBtnText}>Ekle</Text>
+            </Pressable>
+          </View>
+          {documents.map((d) => (
+            <View key={d.id} style={styles.docRow}>
+              <Ionicons name={(d.mime || '').includes('pdf') ? 'document-text-outline' : 'image-outline'} size={18} color={palette.info} />
+              <Text style={styles.docName} numberOfLines={1}>{d.original_name || 'Belge'}</Text>
+              <Pressable onPress={() => removeDocument(d.id)} hitSlop={8}>
+                <Ionicons name="trash-outline" size={16} color="#fca5a5" />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </FormSheet>
   );
 }
@@ -262,4 +343,17 @@ const styles = StyleSheet.create({
   loader: { paddingVertical: spacing.xxxl, alignItems: 'center' },
   iconCircle: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   amount: { ...typography.bodyStrong, fontVariant: ['tabular-nums'] },
+  docTitle: { ...typography.caption, color: palette.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: '700' },
+  docAddBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill,
+    backgroundColor: 'rgba(59,130,246,0.18)', borderWidth: 1, borderColor: 'rgba(96,165,250,0.35)',
+  },
+  docAddBtnText: { ...typography.caption, color: palette.textStrong, fontWeight: '700' },
+  docRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md,
+    backgroundColor: palette.bgSoft, borderWidth: 1, borderColor: palette.surfaceBorder,
+  },
+  docName: { ...typography.body, color: palette.textStrong, flex: 1 },
 });

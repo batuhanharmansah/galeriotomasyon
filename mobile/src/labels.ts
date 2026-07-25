@@ -17,8 +17,8 @@ export const CONTACT_TYPE_LABELS: Record<string, string> = {
 export const TREASURY_TYPE_LABELS: Record<string, string> = {
   cash: 'Kasa',
   bank: 'Banka',
-  pos: 'POS',
-  other: 'Diğer',
+  credit_card: 'Kredi Kartı',
+  savings: 'Birikim',
 };
 
 export const INSTRUMENT_DIRECTION_LABELS: Record<string, string> = {

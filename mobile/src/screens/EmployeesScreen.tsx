@@ -102,20 +102,30 @@ function CreateEmployeeSheet({
   tenantId: number | null;
 }) {
   const [name, setName] = useState('');
+  const [tcNo, setTcNo] = useState('');
+  const [title, setTitle] = useState('');
+  const [department, setDepartment] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [hireDate, setHireDate] = useState('');
   const [salary, setSalary] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [iban, setIban] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
     setName('');
+    setTcNo('');
+    setTitle('');
+    setDepartment('');
     setPhone('');
     setEmail('');
     setHireDate('');
     setSalary('');
+    setBankName('');
+    setIban('');
     setNotes('');
     setSaving(false);
   }, [visible]);
@@ -128,10 +138,15 @@ function CreateEmployeeSheet({
     }
     const body: EmployeeInput = {
       name: name.trim(),
+      tc_no: tcNo.trim() || null,
+      title: title.trim() || null,
+      department: department.trim() || null,
       phone: phone.trim() || null,
       email: email.trim() || null,
       hire_date: hireDate.trim() || null,
       salary_amount: salary ? parseFloat(salary.replace(',', '.')) : null,
+      bank_name: bankName.trim() || null,
+      iban: iban.trim() || null,
       notes: notes.trim() || null,
     };
     setSaving(true);
@@ -143,15 +158,20 @@ function CreateEmployeeSheet({
     } finally {
       setSaving(false);
     }
-  }, [token, tenantId, name, phone, email, hireDate, salary, notes, onSaved]);
+  }, [token, tenantId, name, tcNo, title, department, phone, email, hireDate, salary, bankName, iban, notes, onSaved]);
 
   return (
     <FormSheet visible={visible} title="Personel ekle" onClose={onClose} onSave={submit} saving={saving}>
       <LabeledInput label="Ad *" value={name} onChangeText={setName} placeholder="Ad soyad" />
+      <LabeledInput label="TC Kimlik No" value={tcNo} onChangeText={setTcNo} placeholder="—" keyboardType="number-pad" />
+      <LabeledInput label="Ünvan" value={title} onChangeText={setTitle} placeholder="Örn. Satış Temsilcisi" />
+      <LabeledInput label="Departman" value={department} onChangeText={setDepartment} placeholder="Örn. Satış" />
       <LabeledInput label="Telefon" value={phone} onChangeText={setPhone} placeholder="—" keyboardType="phone-pad" />
       <LabeledInput label="E-posta" value={email} onChangeText={setEmail} placeholder="—" keyboardType="email-address" autoCapitalize="none" />
       <LabeledInput label="İşe giriş tarihi (YYYY-AA-GG)" value={hireDate} onChangeText={setHireDate} placeholder="—" />
       <LabeledInput label="Maaş (₺)" value={salary} onChangeText={setSalary} placeholder="0" keyboardType="decimal-pad" />
+      <LabeledInput label="Banka" value={bankName} onChangeText={setBankName} placeholder="—" />
+      <LabeledInput label="IBAN" value={iban} onChangeText={setIban} placeholder="—" autoCapitalize="characters" />
       <LabeledInput label="Not" value={notes} onChangeText={setNotes} placeholder="—" multiline />
     </FormSheet>
   );

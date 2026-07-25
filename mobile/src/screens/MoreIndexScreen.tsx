@@ -8,7 +8,27 @@ import { useAuth } from '../auth/AuthContext';
 import { palette, radius, spacing, typography } from '../theme';
 import type { MoreScreenProps } from '../navigation/types';
 
-type TileKey = 'VehicleSales' | 'Treasury' | 'Expenses' | 'Instruments' | 'Loans' | 'Employees' | 'Partners' | 'Reminders' | 'Activity' | 'Team';
+type TileKey =
+  | 'VehicleSales'
+  | 'Treasury'
+  | 'Expenses'
+  | 'Instruments'
+  | 'Loans'
+  | 'Employees'
+  | 'Partners'
+  | 'Reminders'
+  | 'Activity'
+  | 'Team'
+  | 'RecurringTransactions'
+  | 'Helpers'
+  | 'Budgets'
+  | 'FixedAssets'
+  | 'DigitalWallets'
+  | 'ExchangeRates'
+  | 'Products'
+  | 'Quotes'
+  | 'Search'
+  | 'Reports';
 
 type Tile = {
   key: TileKey;
@@ -30,6 +50,16 @@ const TILES: Tile[] = [
   { key: 'Reminders', label: 'Yaklaşan işler', desc: 'Sigorta, muayene, taksit', icon: 'alarm', color: '#fde68a', bg: 'rgba(245,158,11,0.18)' },
   { key: 'Activity', label: 'Aktivite', desc: 'Audit günlüğü', icon: 'pulse', color: '#67e8f9', bg: 'rgba(6,182,212,0.18)' },
   { key: 'Team', label: 'Ekip & yetkiler', desc: 'Kullanıcı rolleri', icon: 'shield-checkmark', color: '#f0abfc', bg: 'rgba(232,121,249,0.18)' },
+  { key: 'Reports', label: 'Raporlar', desc: 'Finansal özet & dışa aktar', icon: 'bar-chart', color: '#7dd3fc', bg: 'rgba(56,189,248,0.18)' },
+  { key: 'Search', label: 'Hızlı arama', desc: 'Araç, cari, personel', icon: 'search', color: '#a5b4fc', bg: 'rgba(99,102,241,0.18)' },
+  { key: 'RecurringTransactions', label: 'Yenilenen işlemler', desc: 'Sabit gider/gelir planı', icon: 'repeat', color: '#6ee7b7', bg: 'rgba(52,211,153,0.18)' },
+  { key: 'Budgets', label: 'Bütçe planlama', desc: 'Kategori bazlı bütçe', icon: 'pie-chart', color: '#fca5a5', bg: 'rgba(248,113,113,0.18)' },
+  { key: 'Products', label: 'Ürün yönetimi', desc: 'Yedek parça & stok', icon: 'cube', color: '#93c5fd', bg: 'rgba(96,165,250,0.18)' },
+  { key: 'Quotes', label: 'Teklifler', desc: 'Fiyat teklifi hazırla', icon: 'document-text', color: '#fde68a', bg: 'rgba(245,158,11,0.18)' },
+  { key: 'FixedAssets', label: 'Demirbaşlar', desc: 'Sabit kıymet takibi', icon: 'business', color: '#c4b5fd', bg: 'rgba(139,92,246,0.22)' },
+  { key: 'DigitalWallets', label: 'Dijital cüzdan', desc: 'Banka/IBAN bilgileri', icon: 'card', color: '#67e8f9', bg: 'rgba(6,182,212,0.18)' },
+  { key: 'ExchangeRates', label: 'Döviz kurları', desc: 'Güncel TL karşılıkları', icon: 'cash', color: '#34d399', bg: 'rgba(34,211,165,0.18)' },
+  { key: 'Helpers', label: 'Yardımcı araçlar', desc: 'Hesap makineleri', icon: 'calculator', color: '#f0abfc', bg: 'rgba(232,121,249,0.18)' },
 ];
 
 export function MoreIndexScreen({ navigation }: MoreScreenProps<'MoreIndex'>) {

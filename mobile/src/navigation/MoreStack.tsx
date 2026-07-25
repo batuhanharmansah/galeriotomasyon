@@ -14,6 +14,16 @@ import { PartnersScreen } from '../screens/PartnersScreen';
 import { ActivityScreen } from '../screens/ActivityScreen';
 import { TeamScreen } from '../screens/TeamScreen';
 import { RemindersScreen } from '../screens/RemindersScreen';
+import { RecurringTransactionsScreen } from '../screens/RecurringTransactionsScreen';
+import { HelpersScreen } from '../screens/HelpersScreen';
+import { BudgetsScreen } from '../screens/BudgetsScreen';
+import { FixedAssetsScreen } from '../screens/FixedAssetsScreen';
+import { DigitalWalletsScreen } from '../screens/DigitalWalletsScreen';
+import { ExchangeRatesScreen } from '../screens/ExchangeRatesScreen';
+import { ProductsScreen } from '../screens/ProductsScreen';
+import { QuotesScreen } from '../screens/QuotesScreen';
+import { SearchScreen } from '../screens/SearchScreen';
+import { ReportsScreen } from '../screens/ReportsScreen';
 import type { MoreStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<MoreStackParamList>();
@@ -55,6 +65,16 @@ export function MoreStack() {
       <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Yaklaşan işler' }} />
       <Stack.Screen name="Activity" component={ActivityScreen} options={{ title: 'Aktivite günlüğü' }} />
       <Stack.Screen name="Team" component={TeamScreen} options={{ title: 'Ekip & yetkiler' }} />
+      <Stack.Screen name="RecurringTransactions" component={RecurringTransactionsScreen} options={{ title: 'Yenilenen işlemler' }} />
+      <Stack.Screen name="Helpers" component={HelpersScreen} options={{ title: 'Yardımcı araçlar' }} />
+      <Stack.Screen name="Budgets" component={BudgetsScreen} options={{ title: 'Bütçe planlama' }} />
+      <Stack.Screen name="FixedAssets" component={FixedAssetsScreen} options={{ title: 'Demirbaşlar' }} />
+      <Stack.Screen name="DigitalWallets" component={DigitalWalletsScreen} options={{ title: 'Dijital cüzdan' }} />
+      <Stack.Screen name="ExchangeRates" component={ExchangeRatesScreen} options={{ title: 'Döviz kurları' }} />
+      <Stack.Screen name="Products" component={ProductsScreen} options={{ title: 'Ürün yönetimi' }} />
+      <Stack.Screen name="Quotes" component={QuotesScreen} options={{ title: 'Teklifler' }} />
+      <Stack.Screen name="Search" component={SearchScreen} options={{ title: 'Hızlı arama' }} />
+      <Stack.Screen name="Reports" component={ReportsScreen} options={{ title: 'Raporlar' }} />
     </Stack.Navigator>
   );
 }

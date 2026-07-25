@@ -243,20 +243,30 @@ function EditEmployeeSheet({
   tenantId: number | null;
 }) {
   const [name, setName] = useState(employee.name);
+  const [tcNo, setTcNo] = useState(employee.tc_no ?? '');
+  const [title, setTitle] = useState(employee.title ?? '');
+  const [department, setDepartment] = useState(employee.department ?? '');
   const [phone, setPhone] = useState(employee.phone ?? '');
   const [email, setEmail] = useState(employee.email ?? '');
   const [hireDate, setHireDate] = useState(employee.hire_date ? employee.hire_date.slice(0, 10) : '');
   const [salary, setSalary] = useState(employee.salary_amount != null ? String(employee.salary_amount) : '');
+  const [bankName, setBankName] = useState(employee.bank_name ?? '');
+  const [iban, setIban] = useState(employee.iban ?? '');
   const [notes, setNotes] = useState(employee.notes ?? '');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
     setName(employee.name);
+    setTcNo(employee.tc_no ?? '');
+    setTitle(employee.title ?? '');
+    setDepartment(employee.department ?? '');
     setPhone(employee.phone ?? '');
     setEmail(employee.email ?? '');
     setHireDate(employee.hire_date ? employee.hire_date.slice(0, 10) : '');
     setSalary(employee.salary_amount != null ? String(employee.salary_amount) : '');
+    setBankName(employee.bank_name ?? '');
+    setIban(employee.iban ?? '');
     setNotes(employee.notes ?? '');
     setSaving(false);
   }, [visible, employee]);
@@ -271,10 +281,15 @@ function EditEmployeeSheet({
     try {
       await updateEmployee(token, tenantId, employee.id, {
         name: name.trim(),
+        tc_no: tcNo.trim() || null,
+        title: title.trim() || null,
+        department: department.trim() || null,
         phone: phone.trim() || null,
         email: email.trim() || null,
         hire_date: hireDate.trim() || null,
         salary_amount: salary ? parseFloat(salary.replace(',', '.')) : null,
+        bank_name: bankName.trim() || null,
+        iban: iban.trim() || null,
         notes: notes.trim() || null,
       });
       onSaved();
@@ -283,15 +298,20 @@ function EditEmployeeSheet({
     } finally {
       setSaving(false);
     }
-  }, [token, tenantId, employee.id, name, phone, email, hireDate, salary, notes, onSaved]);
+  }, [token, tenantId, employee.id, name, tcNo, title, department, phone, email, hireDate, salary, bankName, iban, notes, onSaved]);
 
   return (
     <FormSheet visible={visible} title="Personeli düzenle" onClose={onClose} onSave={submit} saving={saving}>
       <LabeledInput label="Ad *" value={name} onChangeText={setName} placeholder="Ad soyad" />
+      <LabeledInput label="TC Kimlik No" value={tcNo} onChangeText={setTcNo} placeholder="—" keyboardType="number-pad" />
+      <LabeledInput label="Ünvan" value={title} onChangeText={setTitle} placeholder="—" />
+      <LabeledInput label="Departman" value={department} onChangeText={setDepartment} placeholder="—" />
       <LabeledInput label="Telefon" value={phone} onChangeText={setPhone} placeholder="—" keyboardType="phone-pad" />
       <LabeledInput label="E-posta" value={email} onChangeText={setEmail} placeholder="—" keyboardType="email-address" autoCapitalize="none" />
       <LabeledInput label="İşe giriş tarihi (YYYY-AA-GG)" value={hireDate} onChangeText={setHireDate} placeholder="—" />
       <LabeledInput label="Maaş (₺)" value={salary} onChangeText={setSalary} placeholder="0" keyboardType="decimal-pad" />
+      <LabeledInput label="Banka" value={bankName} onChangeText={setBankName} placeholder="—" />
+      <LabeledInput label="IBAN" value={iban} onChangeText={setIban} placeholder="—" autoCapitalize="characters" />
       <LabeledInput label="Not" value={notes} onChangeText={setNotes} placeholder="—" multiline />
     </FormSheet>
   );

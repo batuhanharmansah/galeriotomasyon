@@ -21,7 +21,7 @@ class EmployeeController extends Controller
                 return $e;
             }
 
-            return array_merge($e->toArray(), ['salary_amount' => null]);
+            return array_merge($e->toArray(), ['salary_amount' => null, 'opening_balance' => null]);
         }));
     }
 
@@ -30,10 +30,18 @@ class EmployeeController extends Controller
         $canFin = FinancialVisibility::allowed($request);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'tc_no' => ['nullable', 'string', 'max:11'],
+            'title' => ['nullable', 'string', 'max:128'],
+            'department' => ['nullable', 'string', 'max:128'],
             'phone' => ['nullable', 'string', 'max:64'],
             'email' => ['nullable', 'email', 'max:255'],
             'hire_date' => ['nullable', 'date'],
             'salary_amount' => $canFin ? ['nullable', 'numeric', 'min:0'] : ['prohibited'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'iban' => ['nullable', 'string', 'max:34'],
+            'payment_cycle' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'payment_period' => ['nullable', 'in:day,week,month,year'],
+            'opening_balance' => $canFin ? ['nullable', 'numeric'] : ['prohibited'],
             'notes' => ['nullable', 'string'],
         ]);
 
@@ -42,6 +50,7 @@ class EmployeeController extends Controller
 
         if (! $canFin) {
             $employee->setAttribute('salary_amount', null);
+            $employee->setAttribute('opening_balance', null);
         }
 
         return response()->json($employee, 201);
@@ -52,6 +61,7 @@ class EmployeeController extends Controller
         $employee->load('payrollPayments');
         if (! FinancialVisibility::allowed($request)) {
             $employee->setAttribute('salary_amount', null);
+            $employee->setAttribute('opening_balance', null);
             $employee->payrollPayments->each(function (PayrollPayment $p): void {
                 $p->setAttribute('amount', null);
             });
@@ -65,10 +75,18 @@ class EmployeeController extends Controller
         $canFin = FinancialVisibility::allowed($request);
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
+            'tc_no' => ['nullable', 'string', 'max:11'],
+            'title' => ['nullable', 'string', 'max:128'],
+            'department' => ['nullable', 'string', 'max:128'],
             'phone' => ['nullable', 'string', 'max:64'],
             'email' => ['nullable', 'email', 'max:255'],
             'hire_date' => ['nullable', 'date'],
             'salary_amount' => $canFin ? ['nullable', 'numeric', 'min:0'] : ['prohibited'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'iban' => ['nullable', 'string', 'max:34'],
+            'payment_cycle' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'payment_period' => ['nullable', 'in:day,week,month,year'],
+            'opening_balance' => $canFin ? ['nullable', 'numeric'] : ['prohibited'],
             'notes' => ['nullable', 'string'],
         ]);
 
