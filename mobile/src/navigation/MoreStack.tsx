@@ -24,6 +24,7 @@ import { ProductsScreen } from '../screens/ProductsScreen';
 import { QuotesScreen } from '../screens/QuotesScreen';
 import { SearchScreen } from '../screens/SearchScreen';
 import { ReportsScreen } from '../screens/ReportsScreen';
+import { AnalyticsScreen } from '../screens/AnalyticsScreen';
 import type { MoreStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<MoreStackParamList>();
@@ -75,6 +76,7 @@ export function MoreStack() {
       <Stack.Screen name="Quotes" component={QuotesScreen} options={{ title: 'Teklifler' }} />
       <Stack.Screen name="Search" component={SearchScreen} options={{ title: 'Hızlı arama' }} />
       <Stack.Screen name="Reports" component={ReportsScreen} options={{ title: 'Raporlar' }} />
+      <Stack.Screen name="Analytics" component={AnalyticsScreen} options={{ title: 'Analiz & kıyaslama' }} />
     </Stack.Navigator>
   );
 }

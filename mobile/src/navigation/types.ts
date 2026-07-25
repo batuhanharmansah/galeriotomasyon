@@ -50,6 +50,7 @@ export type MoreStackParamList = {
   Quotes: undefined;
   Search: undefined;
   Reports: undefined;
+  Analytics: undefined;
 };
 
 export type RootStackParamList = {

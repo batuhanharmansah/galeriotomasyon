@@ -28,7 +28,8 @@ type TileKey =
   | 'Products'
   | 'Quotes'
   | 'Search'
-  | 'Reports';
+  | 'Reports'
+  | 'Analytics';
 
 type Tile = {
   key: TileKey;
@@ -51,6 +52,7 @@ const TILES: Tile[] = [
   { key: 'Activity', label: 'Aktivite', desc: 'Audit günlüğü', icon: 'pulse', color: '#67e8f9', bg: 'rgba(6,182,212,0.18)' },
   { key: 'Team', label: 'Ekip & yetkiler', desc: 'Kullanıcı rolleri', icon: 'shield-checkmark', color: '#f0abfc', bg: 'rgba(232,121,249,0.18)' },
   { key: 'Reports', label: 'Raporlar', desc: 'Finansal özet & dışa aktar', icon: 'bar-chart', color: '#7dd3fc', bg: 'rgba(56,189,248,0.18)' },
+  { key: 'Analytics', label: 'Analiz & Kıyaslama', desc: 'Dönem & araç karşılaştırma', icon: 'analytics', color: '#34d399', bg: 'rgba(52,211,153,0.18)' },
   { key: 'Search', label: 'Hızlı arama', desc: 'Araç, cari, personel', icon: 'search', color: '#a5b4fc', bg: 'rgba(99,102,241,0.18)' },
   { key: 'RecurringTransactions', label: 'Yenilenen işlemler', desc: 'Sabit gider/gelir planı', icon: 'repeat', color: '#6ee7b7', bg: 'rgba(52,211,153,0.18)' },
   { key: 'Budgets', label: 'Bütçe planlama', desc: 'Kategori bazlı bütçe', icon: 'pie-chart', color: '#fca5a5', bg: 'rgba(248,113,113,0.18)' },

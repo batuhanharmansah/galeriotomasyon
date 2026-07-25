@@ -1389,6 +1389,45 @@ export function getFinancialPeriodReport(
   });
 }
 
+export type PeriodMetrics = {
+  range: { from: string; to: string };
+  profit_from_sold_vehicles: number;
+  expense_total: number;
+  net_estimate: number;
+  vehicles_sold: number;
+};
+
+export type ProfitCompareResponse = { a: PeriodMetrics; b: PeriodMetrics };
+
+export function getProfitCompare(
+  token: string,
+  tenantId: number,
+  params: { a_from: string; a_to: string; b_from: string; b_to: string },
+): Promise<ProfitCompareResponse> {
+  const q = new URLSearchParams(params).toString();
+  return apiFetch<ProfitCompareResponse>(`/v1/analytics/profit-compare?${q}`, { token, tenantId });
+}
+
+export type VehicleCompareRow = {
+  id: number;
+  plate: string;
+  status: string;
+  km?: number | null;
+  purchase_price: number;
+  sale_price: number | null;
+  expense_total: number;
+  estimated_profit: number | null;
+  purchased_at?: string | null;
+  sold_at?: string | null;
+};
+
+export function getVehicleCompare(token: string, tenantId: number, ids: number[]): Promise<{ vehicles: VehicleCompareRow[] }> {
+  return apiFetch<{ vehicles: VehicleCompareRow[] }>(`/v1/analytics/vehicle-compare?ids=${ids.join(',')}`, {
+    token,
+    tenantId,
+  });
+}
+
 export function reportDownloadUrl(
   kind: 'monthly-profit-pdf' | 'monthly-profit-xlsx' | 'financial-period-pdf',
   params: (FinancialPeriodParams & { month?: string }) = {},
