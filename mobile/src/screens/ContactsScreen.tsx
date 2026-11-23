@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -12,7 +12,9 @@ import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { FormSheet, HeaderActionButton, LabeledInput, EnumPicker } from '../components/FormSheet';
-import { useResource } from '../hooks/useResource';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
 import { useAuth } from '../auth/AuthContext';
 import { createContact, listContacts, type Contact } from '../api';
 import { CONTACT_TYPE_BADGE, CONTACT_TYPE_LABELS, labelOf } from '../labels';
@@ -29,21 +31,29 @@ export function ContactsScreen() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [createOpen, setCreateOpen] = useState(false);
-  const { data, loading, refreshing, error, reload } = useResource((t, tid) => listContacts(t, tid));
-
-  const items = useMemo(() => {
-    const list = data?.data ?? [];
-    const q = query.trim().toLocaleLowerCase('tr-TR');
-    return list
-      .filter((c) => (filter === 'all' ? true : c.type === filter))
-      .filter((c) => (q ? (c.name + ' ' + (c.phone ?? '') + ' ' + (c.email ?? '')).toLocaleLowerCase('tr-TR').includes(q) : true));
-  }, [data, query, filter]);
+  const debouncedQuery = useDebouncedValue(query, 350);
+  const {
+    items,
+    total,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource(
+    (t, tid, page) =>
+      listContacts(t, tid, { ...page, q: debouncedQuery, filters: { type: filter === 'all' ? undefined : filter } }),
+    [debouncedQuery, filter],
+  );
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Cariler"
-        subtitle={`${data?.data?.length ?? 0} kayıt`}
+        subtitle={`${total ?? items.length} kayıt`}
         right={canManage ? <HeaderActionButton label="Ekle" onPress={() => setCreateOpen(true)} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -83,6 +93,7 @@ export function ContactsScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
 
       <CreateContactSheet
         visible={createOpen}

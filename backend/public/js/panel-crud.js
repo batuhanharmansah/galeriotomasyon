@@ -215,15 +215,57 @@ function d10(iso) {
 }
 
 let modalEscapeHandler = null;
+/** Modal açılmadan önce odakta olan öğe; kapanınca geri verilir (klavye kullanıcısı yerini kaybetmesin). */
+let modalReturnFocusEl = null;
+/** Kaydet düğmesi meşgulken (istek sürerken) true; Esc/arka plan tıklamasıyla kapanmayı ve çift gönderimi engeller. */
+let modalSubmitInFlight = false;
+
+const MODAL_FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function setModalWide(wide) {
   document.getElementById('modal-dialog').classList.toggle('modal-dialog--wide', !!wide);
 }
 
+function isModalOpen() {
+  const root = document.getElementById('modal-root');
+  return !!root && !root.classList.contains('hidden');
+}
+
+function modalFocusableEls() {
+  const dialog = document.getElementById('modal-dialog');
+  if (!dialog) return [];
+  return Array.from(dialog.querySelectorAll(MODAL_FOCUSABLE_SELECTOR)).filter((el) => el.offsetParent !== null);
+}
+
+/** Esc ile kapat + Tab odağını diyalog içinde tut (temel focus trap). */
 function bindModalEscape() {
   unbindModalEscape();
   modalEscapeHandler = (e) => {
-    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Escape') {
+      // Fotoğraf görüntüleyici açıksa Esc önce onu kapatır (kendi dinleyicisi var).
+      if (document.getElementById('lightbox')?.classList.contains('is-open')) return;
+      requestCloseModal();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const els = modalFocusableEls();
+    const dialog = document.getElementById('modal-dialog');
+    if (els.length === 0) {
+      e.preventDefault();
+      dialog?.focus();
+      return;
+    }
+    const first = els[0];
+    const last = els[els.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !dialog.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
   };
   document.addEventListener('keydown', modalEscapeHandler);
 }
@@ -232,6 +274,108 @@ function unbindModalEscape() {
   if (modalEscapeHandler) {
     document.removeEventListener('keydown', modalEscapeHandler);
     modalEscapeHandler = null;
+  }
+}
+
+/** Kullanıcı kaynaklı kapatma (Esc, arka plan, İptal): kayıt sürerken yok sayılır. */
+function requestCloseModal() {
+  if (modalSubmitInFlight) return;
+  closeModal();
+}
+
+/* ——— Modal içi doğrulama (422) hata gösterimi ——— */
+
+function clearModalFieldErrors() {
+  const body = document.getElementById('modal-body');
+  if (!body) return;
+  body.querySelectorAll('.field-error').forEach((el) => el.remove());
+  body.querySelectorAll('[aria-invalid="true"]').forEach((el) => {
+    el.removeAttribute('aria-invalid');
+    const described = (el.getAttribute('aria-describedby') || '').split(' ').filter((id) => id && !id.startsWith('fe-'));
+    if (described.length) el.setAttribute('aria-describedby', described.join(' '));
+    else el.removeAttribute('aria-describedby');
+  });
+}
+
+/** Modal üstündeki hata şeridi (sayfadaki #msg-app modalın arkasında kaldığı için). */
+function setModalBanner(text) {
+  const body = document.getElementById('modal-body');
+  if (!body) return;
+  let el = document.getElementById('modal-msg');
+  if (!text) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'modal-msg';
+    el.className = 'msg err';
+    el.setAttribute('role', 'alert');
+    body.insertBefore(el, body.firstChild);
+  }
+  el.textContent = text;
+}
+
+/** API alan adı (örn. `tax_id`) → modal içindeki input. `name`, `data-field` veya id son eki (`-tax-id`, `-tax_id`, `-tax_id`) denenir. */
+function findModalFieldEl(field) {
+  const body = document.getElementById('modal-body');
+  if (!body || !/^[A-Za-z0-9_]+$/.test(field)) return null;
+  const dashed = field.replace(/_/g, '-');
+  const byAttr = body.querySelector('[name="' + field + '"], [data-field="' + field + '"]');
+  if (byAttr) return byAttr;
+  return (
+    Array.from(body.querySelectorAll('input[id], select[id], textarea[id]')).find(
+      (el) => el.id.endsWith('-' + dashed) || el.id.endsWith('-' + field),
+    ) || null
+  );
+}
+
+/**
+ * Laravel 422 `errors` nesnesini alanların altına yazar. Eşleşmeyen alanların iletilerini döndürür
+ * (çağıran bunları şeritte gösterir). Yalnızca modal açıkken çağrılır.
+ */
+function applyModalFieldErrors(errors) {
+  clearModalFieldErrors();
+  const unmatched = [];
+  let firstEl = null;
+  Object.entries(errors || {}).forEach(([field, msgs]) => {
+    const list = (Array.isArray(msgs) ? msgs : [msgs]).filter(Boolean).map(String);
+    if (!list.length) return;
+    const el = findModalFieldEl(field);
+    if (!el) {
+      unmatched.push(...list);
+      return;
+    }
+    const errId = 'fe-' + (el.id || field);
+    const note = document.createElement('div');
+    note.className = 'field-error';
+    note.id = errId;
+    note.setAttribute('role', 'alert');
+    note.textContent = list.join(' ');
+    el.insertAdjacentElement('afterend', note);
+    el.setAttribute('aria-invalid', 'true');
+    el.setAttribute('aria-describedby', [el.getAttribute('aria-describedby'), errId].filter(Boolean).join(' '));
+    if (!firstEl) firstEl = el;
+  });
+  if (firstEl) firstEl.focus();
+  return { unmatched, matched: !!firstEl };
+}
+
+/**
+ * Kaydet düğmesinin onclick sarmalayıcısı: çift tıklamayı engeller, istek boyunca düğmeyi pasifleştirir.
+ * Mevcut `submitX()` işlevleri değişmeden çağrılır; kendi `setModalBusy` çağrıları da uyumludur.
+ */
+async function runModalSubmit(submitFn) {
+  if (modalSubmitInFlight) return;
+  modalSubmitInFlight = true;
+  clearModalFieldErrors();
+  setModalBanner('');
+  setModalBusy(true);
+  try {
+    await submitFn();
+  } finally {
+    modalSubmitInFlight = false;
+    setModalBusy(false);
   }
 }
 
@@ -249,8 +393,107 @@ function emptyTableRow(colspan, title, hint, ctaLabel, ctaHandler) {
   return `<tr><td colspan="${colspan}" class="empty-state"><strong>${esc(title)}</strong>${h}${cta}</td></tr>`;
 }
 
+/* ——— Sayfalama: "Daha fazla yükle" (Laravel paginator JSON) ———
+ * Tablo yapısı (thead/tbody/tr) değişmez; yalnızca tbody'nin sonuna bir "load-more" satırı eklenir.
+ * Sunucu: ?per_page= (varsayılan 25, en çok 100) ve ?page=. */
+const PAGED_PER_PAGE = 25;
+const PAGED_DROPDOWN_PER_PAGE = 100;
+const PAGED_DROPDOWN_MAX_PAGES = 10;
+const pagedTables = {};
+
+function pagedPath(path, page, perPage) {
+  const sep = path.includes('?') ? '&' : '?';
+  return path + sep + 'per_page=' + (perPage || PAGED_PER_PAGE) + '&page=' + page;
+}
+
+function pagedMeta(res) {
+  const m = res && res.meta ? res.meta : {};
+  const current = Number(res.current_page ?? m.current_page ?? 1);
+  const last = Number(res.last_page ?? m.last_page ?? current);
+  const total = res.total ?? m.total ?? null;
+  return { current, last, total: total === null ? null : Number(total) };
+}
+
+function pagedLoadMoreRowHtml(st) {
+  if (st.page >= st.lastPage) return '';
+  const total = st.total === null ? '' : ' / ' + st.total;
+  const label = st.busy ? 'Yükleniyor…' : 'Daha fazla yükle (' + st.loaded + total + ')';
+  const err = st.error ? '<div class="load-more-error" role="alert" style="color:var(--danger,#f87171);font-size:0.85rem;margin-bottom:0.4rem">' + esc(st.error) + '</div>' : '';
+  return (
+    '<tr class="load-more-row"><td colspan="' + st.colspan + '" style="text-align:center;padding:0.75rem">' +
+    err +
+    '<button type="button" class="btn btn-ghost btn-sm" ' + (st.busy ? 'disabled aria-busy="true" ' : '') +
+    'onclick="loadMorePaged(\'' + st.key + '\')">' + esc(label) + '</button></td></tr>'
+  );
+}
+
+function pagedAcceptRows(st, res) {
+  const meta = pagedMeta(res);
+  st.page = meta.current;
+  st.lastPage = meta.last;
+  st.total = meta.total;
+  const fresh = (res.data || []).filter((r) => r == null || r.id == null || !st.ids.has(r.id));
+  fresh.forEach((r) => {
+    if (r && r.id != null) st.ids.add(r.id);
+  });
+  st.loaded += fresh.length;
+  return fresh;
+}
+
+/** İlk sayfayı yükleyip tabloyu çizer. Hata fırlatırsa çağıranın catch bloğu mesajı gösterir. */
+async function renderPagedTable(cfg) {
+  const colspan = (cfg.tbody.closest('table')?.querySelectorAll('thead th').length) || 1;
+  const st = { cfg, key: cfg.key, colspan, page: 0, lastPage: 1, total: null, loaded: 0, ids: new Set(), busy: false, error: null };
+  pagedTables[cfg.key] = st;
+  const res = await api(pagedPath(cfg.path, 1));
+  if (pagedTables[cfg.key] !== st) return;
+  const rows = pagedAcceptRows(st, res);
+  cfg.tbody.innerHTML = rows.length === 0 ? cfg.empty() : rows.map(cfg.renderRow).join('') + pagedLoadMoreRowHtml(st);
+}
+
+function pagedRefreshLoadMoreRow(st) {
+  st.cfg.tbody.querySelectorAll('tr.load-more-row').forEach((tr) => tr.remove());
+  st.cfg.tbody.insertAdjacentHTML('beforeend', pagedLoadMoreRowHtml(st));
+}
+
+async function loadMorePaged(key) {
+  const st = pagedTables[key];
+  if (!st || st.busy || st.page >= st.lastPage) return;
+  st.busy = true;
+  st.error = null;
+  pagedRefreshLoadMoreRow(st);
+  try {
+    const res = await api(pagedPath(st.cfg.path, st.page + 1));
+    if (pagedTables[key] !== st) return;
+    const rows = pagedAcceptRows(st, res);
+    st.cfg.tbody.querySelectorAll('tr.load-more-row').forEach((tr) => tr.remove());
+    st.cfg.tbody.insertAdjacentHTML('beforeend', rows.map(st.cfg.renderRow).join(''));
+  } catch (e) {
+    st.error = e.message;
+  } finally {
+    st.busy = false;
+    if (pagedTables[key] === st) pagedRefreshLoadMoreRow(st);
+  }
+}
+
+/** Seçim kutuları için: tüm sayfaları (en çok PAGED_DROPDOWN_MAX_PAGES x 100 kayıt) birleştirir. */
+async function apiAllPages(path, maxPages) {
+  const limit = maxPages || PAGED_DROPDOWN_MAX_PAGES;
+  const data = [];
+  let page = 1;
+  let last = 1;
+  do {
+    const res = await api(pagedPath(path, page, PAGED_DROPDOWN_PER_PAGE));
+    data.push(...(res.data || []));
+    last = pagedMeta(res).last;
+    page += 1;
+  } while (page <= last && page <= limit);
+  return { data, truncated: last > limit };
+}
+
 function footSaveCancel(onPrimaryClick, primaryLabel) {
-  return `<button type="button" class="btn btn-ghost btn-sm" id="modal-btn-cancel" onclick="closeModal()">İptal</button><button type="button" class="btn btn-primary btn-sm" id="modal-btn-primary" data-default-label="${esc(primaryLabel)}" onclick="${onPrimaryClick}">${esc(primaryLabel)}</button>`;
+  // onPrimaryClick (örn. "submitContact()") runModalSubmit ile sarılır: çift tıklama engeli + meşgul durumu.
+  return `<button type="button" class="btn btn-ghost btn-sm" id="modal-btn-cancel" onclick="requestCloseModal()">İptal</button><button type="button" class="btn btn-primary btn-sm" id="modal-btn-primary" data-default-label="${esc(primaryLabel)}" onclick="runModalSubmit(function () { return ${onPrimaryClick}; })">${esc(primaryLabel)}</button>`;
 }
 
 /**
@@ -291,17 +534,33 @@ function msgApp(text, isErr) {
   const el = document.getElementById('msg-app');
   if (!text) {
     el.classList.add('hidden');
+    if (isModalOpen()) setModalBanner('');
     return;
   }
   el.textContent = text;
   el.className = 'msg ' + (isErr ? 'err' : 'ok');
   el.classList.remove('hidden');
+  // Modal açıkken sayfa şeridi arkada kalır; hatayı modal içinde de göster.
+  if (isErr && isModalOpen()) setModalBanner(text);
 }
 
 function errMsg(data, status) {
   if (typeof data?.message === 'string') return data.message;
   if (data?.errors) return Object.values(data.errors).flat().join(' ');
   return 'Hata ' + status;
+}
+
+const VALIDATION_SUMMARY_TR = 'Lütfen işaretli alanları düzeltin.';
+
+/**
+ * 422 yanıtında (modal açıkken) alan hatalarını inputların altına yazar ve kullanıcıya gösterilecek
+ * özet iletiyi döndürür. Modal kapalıysa veya hata nesnesi yoksa null döner (varsayılan ileti kullanılır).
+ */
+function handleValidationErrors(status, data) {
+  if (status !== 422 || !data?.errors || typeof data.errors !== 'object' || !isModalOpen()) return null;
+  const { unmatched, matched } = applyModalFieldErrors(data.errors);
+  if (unmatched.length) return (matched ? VALIDATION_SUMMARY_TR + ' ' : '') + unmatched.join(' ');
+  return matched ? VALIDATION_SUMMARY_TR : null;
 }
 
 async function api(path, opts = {}) {
@@ -326,21 +585,41 @@ async function api(path, opts = {}) {
   } catch (_) {
     data = { message: text };
   }
-  if (!res.ok) throw new Error(errMsg(data, res.status));
+  if (!res.ok) {
+    const err = new Error(handleValidationErrors(res.status, data) || errMsg(data, res.status));
+    err.status = res.status;
+    err.errors = data && typeof data.errors === 'object' ? data.errors : null;
+    throw err;
+  }
   return data;
 }
 
 function showModal() {
   const root = document.getElementById('modal-root');
+  const wasOpen = isModalOpen();
+  if (!wasOpen) {
+    const active = document.activeElement;
+    modalReturnFocusEl = active && active !== document.body ? active : null;
+  }
   root.classList.remove('hidden');
   root.setAttribute('aria-hidden', 'false');
   bindModalEscape();
+  // İlk alana odaklan; yoksa diyaloğun kendisine (ekran okuyucu başlığı okur).
+  const dialog = document.getElementById('modal-dialog');
+  const firstField = dialog.querySelector('#modal-body input:not([type="hidden"]):not([disabled]), #modal-body select:not([disabled]), #modal-body textarea:not([disabled])');
+  (firstField || dialog).focus({ preventScroll: true });
 }
 function closeModal() {
   unbindModalEscape();
+  modalSubmitInFlight = false;
   const root = document.getElementById('modal-root');
+  const wasOpen = isModalOpen();
   root.classList.add('hidden');
   root.setAttribute('aria-hidden', 'true');
+  if (wasOpen && modalReturnFocusEl && document.contains(modalReturnFocusEl)) {
+    modalReturnFocusEl.focus({ preventScroll: true });
+  }
+  modalReturnFocusEl = null;
   document.getElementById('modal-body').innerHTML = '';
   const foot = document.getElementById('modal-foot');
   foot.innerHTML = '';
@@ -544,7 +823,7 @@ async function runProfitCompare() {
 async function loadVehicleCompareOptions() {
   const ids = ['vc-1', 'vc-2', 'vc-3', 'vc-4'];
   try {
-    const page = await api('/v1/vehicles?per_page=100');
+    const page = await apiAllPages('/v1/vehicles');
     const rows = page.data || [];
     const opts = '<option value="">—</option>' + rows.map((v) => `<option value="${v.id}">${esc(v.plate)} (${esc(vehicleStatusLabel(v.status))})</option>`).join('');
     ids.forEach((id) => {
@@ -600,6 +879,12 @@ async function onTenantChange() {
 }
 
 async function doLogin() {
+  const submitBtn = document.querySelector('#form-login button[type="submit"]');
+  if (submitBtn && submitBtn.disabled) return; // çift gönderim engeli
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.setAttribute('aria-busy', 'true');
+  }
   try {
     const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-pass').value;
@@ -612,6 +897,11 @@ async function doLogin() {
     await showAppShell(data.user, data.tenants);
   } catch (e) {
     msgAuth(e.message, true);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.removeAttribute('aria-busy');
+    }
   }
 }
 
@@ -1183,17 +1473,14 @@ async function loadVehicles() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(5);
-    const page = await api('/v1/vehicles');
-    const rows = page.data || [];
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(5, 'Henüz araç yok', 'İlk kaydı ekleyerek başlayın.', 'Yeni araç', 'openVehicleModal()')
-        : rows
-            .map(
-              (v) =>
+    await renderPagedTable({
+      key: 'tb-vehicles',
+      tbody: tb,
+      path: '/v1/vehicles',
+      empty: () => emptyTableRow(5, 'Henüz araç yok', 'İlk kaydı ekleyerek başlayın.', 'Yeni araç', 'openVehicleModal()'),
+      renderRow: (v) =>
                 `<tr class="row-link" onclick="openVehicleDetail(${v.id})" tabindex="0" role="button" aria-label="${esc(v.plate)} aracının detayları" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openVehicleDetail(${v.id});}"><td><strong>${esc(v.plate)}</strong></td><td>${esc(vehicleStatusLabel(v.status))}</td><td class="num">${fin && v.purchase_price != null ? fmt(Number(v.purchase_price)) : '—'}</td><td class="num">${fin && v.sale_price != null ? fmt(Number(v.sale_price)) : '—'}</td><td class="td-actions" onclick="event.stopPropagation()"><button type="button" class="btn btn-ghost btn-sm" onclick="event.stopPropagation();openVehicleModal(${v.id})" aria-label="Bu aracı düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteVehicle(${v.id})" aria-label="Bu aracı sil">Sil</button></td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(5, 'Liste yüklenemedi', e.message, null, null);
@@ -1921,15 +2208,14 @@ async function loadVehicleSales() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(8);
-    const page = await api('/v1/vehicle-sales');
-    const rows = page.data || [];
     const fin = hasPerm('financials.view');
     const canManage = hasPerm('vehicle_sales.manage');
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(8, 'Henüz satış yok', 'Stoktaki bir aracın satışını kaydedin.', canManage ? 'Yeni satış' : null, canManage ? 'openVehicleSaleModal()' : null)
-        : rows
-            .map((s) => {
+    await renderPagedTable({
+      key: 'tb-vehicle-sales',
+      tbody: tb,
+      path: '/v1/vehicle-sales',
+      empty: () => emptyTableRow(8, 'Henüz satış yok', 'Stoktaki bir aracın satışını kaydedin.', canManage ? 'Yeni satış' : null, canManage ? 'openVehicleSaleModal()' : null),
+      renderRow: (s) => {
               const plate = esc(s.vehicle?.plate || '—');
               const contact = esc(s.contact?.name || '—');
               const invoice = esc(s.sale_invoice_no || '—');
@@ -1941,8 +2227,8 @@ async function loadVehicleSales() {
                 ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteVehicleSale(${s.id})" aria-label="Bu satışı iptal et">İptal</button>`
                 : '';
               return `<tr><td><strong>${plate}</strong></td><td>${contact}</td><td>${invoice}</td><td class="num">${amount}</td><td>${soldAt}</td><td>${payment}</td><td>${account}</td><td class="td-actions">${actions}</td></tr>`;
-            })
-            .join('');
+            },
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(8, 'Liste yüklenemedi', e.message, null, null);
@@ -1956,8 +2242,8 @@ async function openVehicleSaleModal() {
   }
   try {
     const [vehiclePage, contactsPage, treasuryList] = await Promise.all([
-      api('/v1/vehicles?status=in_stock&per_page=100'),
-      api('/v1/contacts?per_page=100').catch(() => ({ data: [] })),
+      apiAllPages('/v1/vehicles?status=in_stock'),
+      apiAllPages('/v1/contacts').catch(() => ({ data: [] })),
       api('/v1/treasury-accounts').catch(() => []),
     ]);
     const vehicles = (vehiclePage.data || []).filter((v) => v.status === 'in_stock');
@@ -2053,21 +2339,20 @@ async function loadContacts() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(4);
-    const page = await api('/v1/contacts');
-    const rows = page.data || [];
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(4, 'Cari kaydı yok', 'Müşteri veya tedarikçi ekleyin.', 'Yeni cari', 'openContactModal()')
-        : rows
-            .map((c) => {
+    await renderPagedTable({
+      key: 'tb-contacts',
+      tbody: tb,
+      path: '/v1/contacts',
+      empty: () => emptyTableRow(4, 'Cari kaydı yok', 'Müşteri veya tedarikçi ekleyin.', 'Yeni cari', 'openContactModal()'),
+      renderRow: (c) => {
               const fin = hasPerm('financials.view');
               const exceeded = fin && c.risk_limit_action === 'block' && c.risk_limit_amount != null && Number(c.balance) > Number(c.risk_limit_amount);
               const balCell = fin && c.balance != null
                 ? `${fmt(Number(c.balance))}${exceeded ? ' <span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;background:#f87171;color:#1a0b0b;font-size:0.68rem;font-weight:700;letter-spacing:0.02em;vertical-align:middle">LİMİT AŞILDI</span>' : ''}`
                 : '—';
               return `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(contactTypeLabel(c.type))}</td><td class="num">${balCell}</td><td class="td-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="openContactModal(${c.id})" aria-label="Cariyi düzenle">Düzenle</button><button type="button" class="btn btn-ghost btn-sm" onclick="openContactMovementModal(${c.id})" aria-label="Hareket ekle">Hareket</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteContact(${c.id})" aria-label="Cariyi sil">Sil</button></td></tr>`;
-            })
-            .join('');
+            },
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(4, 'Liste yüklenemedi', e.message, null, null);
@@ -2401,17 +2686,14 @@ async function loadExpenses() {
   const tb = document.getElementById('tb-expenses');
   try {
     tb.innerHTML = tableLoadingRow(5);
-    const page = await api('/v1/expenses');
-    const rows = page.data || [];
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(5, 'Masraf kaydı yok', 'Gider ekleyerek takip edin.', 'Yeni masraf', 'openExpenseModal()')
-        : rows
-            .map(
-              (r) =>
+    await renderPagedTable({
+      key: 'tb-expenses',
+      tbody: tb,
+      path: '/v1/expenses',
+      empty: () => emptyTableRow(5, 'Masraf kaydı yok', 'Gider ekleyerek takip edin.', 'Yeni masraf', 'openExpenseModal()'),
+      renderRow: (r) =>
                 `<tr><td>${d10(r.occurred_at)}</td><td class="num">${fmt(Number(r.amount))}</td><td>${esc(r.description) || '—'}</td><td>${r.vehicle_id ? 'Araç #' + r.vehicle_id : '—'}</td><td class="td-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="openExpenseModal(${r.id})" aria-label="Masrafı düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteExpense(${r.id})" aria-label="Masrafı sil">Sil</button></td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
@@ -2420,9 +2702,9 @@ async function loadExpenses() {
 
 async function openExpenseModal(id) {
   const cats = await api('/v1/expense-categories');
-  const vehPage = await api('/v1/vehicles');
+  const vehPage = await apiAllPages('/v1/vehicles');
   const accs = await api('/v1/treasury-accounts');
-  const contacts = await api('/v1/contacts');
+  const contacts = await apiAllPages('/v1/contacts');
   const vehs = vehPage.data || [];
   const accList = Array.isArray(accs) ? accs : accs.data || [];
   const conRows = contacts.data || [];
@@ -2501,17 +2783,14 @@ async function loadInstruments() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(6);
-    const page = await api('/v1/instruments');
-    const rows = page.data || [];
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(6, 'Çek/senet kaydı yok', 'Yeni kayıt ekleyin.', 'Yeni kayıt', 'openInstrumentModal()')
-        : rows
-            .map(
-              (r) =>
+    await renderPagedTable({
+      key: 'tb-instruments',
+      tbody: tb,
+      path: '/v1/instruments',
+      empty: () => emptyTableRow(6, 'Çek/senet kaydı yok', 'Yeni kayıt ekleyin.', 'Yeni kayıt', 'openInstrumentModal()'),
+      renderRow: (r) =>
                 `<tr><td>${esc(instrumentDirectionLabel(r.direction))}</td><td>${esc(r.party_name)}</td><td class="num">${hasPerm('financials.view') && r.amount != null ? fmt(Number(r.amount)) : '—'}</td><td>${esc(r.due_date)}</td><td>${esc(instrumentStatusLabel(r.status))}</td><td class="td-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="openInstrumentModal(${r.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteInstrument(${r.id})" aria-label="Sil">Sil</button></td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(6, 'Yüklenemedi', e.message, null, null);
@@ -2663,18 +2942,15 @@ async function loadLoans() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(5);
-    const page = await api('/v1/loans');
-    const rows = page.data || [];
     const fin = hasPerm('financials.view');
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(5, 'Kredi kaydı yok', 'Taksit planı oluşturun.', 'Yeni kredi', 'openLoanModal()')
-        : rows
-            .map(
-              (r) =>
+    await renderPagedTable({
+      key: 'tb-loans',
+      tbody: tb,
+      path: '/v1/loans',
+      empty: () => emptyTableRow(5, 'Kredi kaydı yok', 'Taksit planı oluşturun.', 'Yeni kredi', 'openLoanModal()'),
+      renderRow: (r) =>
                 `<tr><td><strong>${esc(r.lender_name)}</strong></td><td class="num">${fin && r.principal != null ? fmt(Number(r.principal)) : '—'}</td><td class="num">${fin && r.installment_amount != null ? fmt(Number(r.installment_amount)) : '—'}</td><td>${r.term_count}</td><td class="td-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="openLoanDetailModal(${r.id})" aria-label="Taksitleri göster">Taksitler</button><button type="button" class="btn btn-ghost btn-sm" onclick="openLoanEditModal(${r.id})" aria-label="Krediyi düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteLoan(${r.id})" aria-label="Krediyi sil">Sil</button></td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
@@ -2828,18 +3104,15 @@ async function loadEmployees() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(4);
-    const page = await api('/v1/employees');
-    const rows = page.data || [];
     const fin = hasPerm('financials.view');
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(4, 'Personel yok', 'Çalışan ekleyin.', 'Yeni personel', 'openEmployeeModal()')
-        : rows
-            .map(
-              (r) =>
+    await renderPagedTable({
+      key: 'tb-employees',
+      tbody: tb,
+      path: '/v1/employees',
+      empty: () => emptyTableRow(4, 'Personel yok', 'Çalışan ekleyin.', 'Yeni personel', 'openEmployeeModal()'),
+      renderRow: (r) =>
                 `<tr><td><strong>${esc(r.name)}</strong></td><td class="num">${fin && r.salary_amount != null ? fmt(Number(r.salary_amount)) : '—'}</td><td>${r.hire_date ?? '—'}</td><td class="td-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="openEmployeeModal(${r.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-ghost btn-sm" onclick="openEmployeePayrollModal(${r.id})" aria-label="Ödemeler">Bordro</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteEmployee(${r.id})" aria-label="Sil">Sil</button></td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(4, 'Yüklenemedi', e.message, null, null);
@@ -3010,28 +3283,25 @@ async function loadPartners() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(4);
-    const page = await api('/v1/partners');
-    const rows = page.data || [];
     const fin = hasPerm('financials.view');
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(
+    await renderPagedTable({
+      key: 'tb-partners',
+      tbody: tb,
+      path: '/v1/partners',
+      empty: () => emptyTableRow(
             4,
             'Ortak kaydı yok',
             hasPerm('partners.manage') ? 'Ortak ekleyerek paydaşları tanımlayın.' : 'Kayıt eklemek için ortak yönetim yetkisi gerekir.',
             hasPerm('partners.manage') ? 'Yeni ortak' : null,
             hasPerm('partners.manage') ? 'openPartnerModal()' : null,
-          )
-        : rows
-            .map(
-              (r) =>
+          ),
+      renderRow: (r) =>
                 `<tr><td><strong>${esc(r.name)}</strong></td><td>${esc([r.phone, r.email].filter(Boolean).join(' · ') || '—')}</td><td class="num">${fin && r.share_percent != null ? esc(String(r.share_percent)) : '—'}</td><td class="td-actions">${
                   hasPerm('partners.manage')
                     ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openPartnerModal(${r.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deletePartner(${r.id})" aria-label="Sil">Sil</button>`
                     : '—'
                 }</td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(4, 'Yüklenemedi', e.message, null, null);
@@ -4100,22 +4370,19 @@ async function loadFixedAssets() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(5);
-    const page = await api('/v1/fixed-assets');
-    const rows = page.data || [];
     const fin = hasPerm('financials.view');
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(5, 'Demirbaş yok', 'Sabit kıymet ekleyin.', hasPerm('fixed_assets.manage') ? 'Demirbaş ekle' : null, hasPerm('fixed_assets.manage') ? 'openFixedAssetModal()' : null)
-        : rows
-            .map(
-              (a) =>
+    await renderPagedTable({
+      key: 'tb-fixed-assets',
+      tbody: tb,
+      path: '/v1/fixed-assets',
+      empty: () => emptyTableRow(5, 'Demirbaş yok', 'Sabit kıymet ekleyin.', hasPerm('fixed_assets.manage') ? 'Demirbaş ekle' : null, hasPerm('fixed_assets.manage') ? 'openFixedAssetModal()' : null),
+      renderRow: (a) =>
                 `<tr><td><strong>${esc(a.name)}</strong></td><td>${esc(a.category || '—')}</td><td class="num">${fin && a.purchase_price != null ? fmt(Number(a.purchase_price)) : '—'}</td><td class="num">${fin && a.current_value != null ? fmt(Number(a.current_value)) : '—'}</td><td class="td-actions">${
                   hasPerm('fixed_assets.manage')
                     ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openFixedAssetModal(${a.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteFixedAsset(${a.id})" aria-label="Sil">Sil</button>`
                     : '—'
                 }</td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
@@ -4193,22 +4460,19 @@ async function loadProducts() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(5);
-    const page = await api('/v1/products');
-    const rows = page.data || [];
     const fin = hasPerm('financials.view');
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(5, 'Ürün yok', 'Yedek parça/aksesuar gibi araç dışı ürünlerinizi ekleyin.', hasPerm('products.manage') ? 'Ürün ekle' : null, hasPerm('products.manage') ? 'openProductModal()' : null)
-        : rows
-            .map(
-              (p) =>
+    await renderPagedTable({
+      key: 'tb-products',
+      tbody: tb,
+      path: '/v1/products',
+      empty: () => emptyTableRow(5, 'Ürün yok', 'Yedek parça/aksesuar gibi araç dışı ürünlerinizi ekleyin.', hasPerm('products.manage') ? 'Ürün ekle' : null, hasPerm('products.manage') ? 'openProductModal()' : null),
+      renderRow: (p) =>
                 `<tr><td><strong>${esc(p.name)}</strong></td><td>${esc([p.sku, p.category].filter(Boolean).join(' · ') || '—')}</td><td class="num">${p.stock_quantity ?? 0} ${esc(p.unit || 'adet')}</td><td class="num">${fin && p.sale_price != null ? fmt(Number(p.sale_price)) : '—'}</td><td class="td-actions">${
                   hasPerm('products.manage')
                     ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openProductModal(${p.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteProduct(${p.id})" aria-label="Sil">Sil</button>`
                     : '—'
                 }</td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
@@ -4424,23 +4688,20 @@ async function loadQuotes() {
   try {
     msgApp('');
     tb.innerHTML = tableLoadingRow(5);
-    const page = await api('/v1/quotes');
-    const rows = page.data || [];
     const fin = hasPerm('financials.view');
     const statusLabel = { draft: 'Taslak', sent: 'Gönderildi', accepted: 'Kabul edildi', rejected: 'Reddedildi' };
-    tb.innerHTML =
-      rows.length === 0
-        ? emptyTableRow(5, 'Teklif yok', 'Fiyat teklifi oluşturun.', hasPerm('quotes.manage') ? 'Teklif oluştur' : null, hasPerm('quotes.manage') ? 'openQuoteModal()' : null)
-        : rows
-            .map(
-              (q) =>
+    await renderPagedTable({
+      key: 'tb-quotes',
+      tbody: tb,
+      path: '/v1/quotes',
+      empty: () => emptyTableRow(5, 'Teklif yok', 'Fiyat teklifi oluşturun.', hasPerm('quotes.manage') ? 'Teklif oluştur' : null, hasPerm('quotes.manage') ? 'openQuoteModal()' : null),
+      renderRow: (q) =>
                 `<tr><td><strong>${esc(q.title)}</strong></td><td>${esc(q.contact ? q.contact.name : '—')}</td><td>${esc(statusLabel[q.status] || q.status)}</td><td class="num">${fin && q.total != null ? fmt(Number(q.total)) : '—'}</td><td class="td-actions">${
                   hasPerm('quotes.manage')
                     ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openQuoteModal(${q.id})" aria-label="Düzenle">Düzenle</button><button type="button" class="btn btn-danger btn-sm" onclick="deleteQuote(${q.id})" aria-label="Sil">Sil</button>`
                     : '—'
                 }</td></tr>`,
-            )
-            .join('');
+    });
   } catch (e) {
     msgApp(e.message, true);
     tb.innerHTML = emptyTableRow(5, 'Yüklenemedi', e.message, null, null);
@@ -4450,7 +4711,7 @@ async function loadQuotes() {
 async function openQuoteModal(id) {
   let r = { title: '', status: 'draft', contact_id: null, notes: '', items: [{ description: '', quantity: 1, unit: 'adet', unit_price: 0 }] };
   try {
-    const cres = await api('/v1/contacts?per_page=200');
+    const cres = await apiAllPages('/v1/contacts');
     quoteContactsCache = cres.data || [];
   } catch (_) {
     quoteContactsCache = [];

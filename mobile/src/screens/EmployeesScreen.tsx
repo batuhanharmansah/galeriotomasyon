@@ -11,7 +11,8 @@ import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { FormSheet, HeaderActionButton, LabeledInput } from '../components/FormSheet';
-import { useResource } from '../hooks/useResource';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
 import { useAuth } from '../auth/AuthContext';
 import { createEmployee, listEmployees, type Employee, type EmployeeInput } from '../api';
 import type { MoreStackParamList } from '../navigation/types';
@@ -24,14 +25,24 @@ export function EmployeesScreen() {
   const { token, tenantId, hasPermission } = useAuth();
   const canManage = hasPermission('employees.manage');
   const [createOpen, setCreateOpen] = useState(false);
-  const { data, loading, refreshing, error, reload } = useResource((t, tid) => listEmployees(t, tid));
-  const items = data?.data ?? [];
+  const {
+    items,
+    total: totalCount,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource((t, tid, page) => listEmployees(t, tid, page));
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Personel"
-        subtitle={`${items.length} kişi`}
+        subtitle={`${totalCount ?? items.length} kişi`}
         right={canManage ? <HeaderActionButton label="Ekle" onPress={() => setCreateOpen(true)} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -54,6 +65,7 @@ export function EmployeesScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
 
       <CreateEmployeeSheet
         visible={createOpen}

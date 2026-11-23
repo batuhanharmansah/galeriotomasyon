@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientBackground } from '../components/GradientBackground';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { LegalLinks } from '../components/LegalLinks';
 import { useAuth } from '../auth/AuthContext';
 import { gradients, palette, radius, shadow, spacing, typography } from '../theme';
 
@@ -98,6 +99,8 @@ export function AuthScreen() {
             <View style={{ height: spacing.lg }} />
             <PrimaryButton title="Giriş yap" onPress={submit} busy={busy} />
           </View>
+
+          <LegalLinks />
         </ScrollView>
       </KeyboardAvoidingView>
     </GradientBackground>

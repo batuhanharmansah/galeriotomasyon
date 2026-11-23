@@ -10,10 +10,12 @@ import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { ChipSelect, FormSheet, HeaderActionButton, LabeledInput, EnumPicker } from '../components/FormSheet';
-import { EntityPickerModal, type PickableEntity } from '../components/EntityPickerModal';
-import { useResource } from '../hooks/useResource';
+import { EntityPickerModal } from '../components/EntityPickerModal';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
+import { useContactPickerLoader } from '../hooks/usePickerLoaders';
 import { useAuth } from '../auth/AuthContext';
-import { createQuote, deleteQuote, listContacts, listQuotes, updateQuote, type Quote, type QuoteItem } from '../api';
+import { createQuote, deleteQuote, listQuotes, updateQuote, type Quote, type QuoteItem } from '../api';
 import { palette, radius, spacing, typography } from '../theme';
 
 const STATUS_LABELS: Record<string, string> = { draft: 'Taslak', sent: 'Gönderildi', accepted: 'Kabul edildi', rejected: 'Reddedildi' };
@@ -29,9 +31,18 @@ export function QuotesScreen() {
   const canManage = hasPermission('quotes.manage');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<Quote | null>(null);
-  const { data, loading, refreshing, error, reload } = useResource((t, tid) => listQuotes(t, tid));
-  const { data: contactsRes } = useResource((t, tid) => listContacts(t, tid));
-  const items = data?.data ?? [];
+  const {
+    items,
+    total: totalCount,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource((t, tid, page) => listQuotes(t, tid, page));
 
   const remove = useCallback(
     (q: Quote) => {
@@ -52,10 +63,10 @@ export function QuotesScreen() {
   );
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Teklif Yönetimi"
-        subtitle={`${items.length} teklif`}
+        subtitle={`${totalCount ?? items.length} teklif`}
         right={canManage ? <HeaderActionButton label="Ekle" onPress={() => { setEditing(null); setSheetOpen(true); }} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -88,12 +99,12 @@ export function QuotesScreen() {
           })}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
       {canManage && items.length > 0 ? <Text style={styles.hint}>Silmek için teklife dokunup düzenle sayfasındaki "Teklifi sil" butonunu kullanın.</Text> : null}
 
       <QuoteFormSheet
         visible={sheetOpen}
         quote={editing}
-        contacts={contactsRes?.data ?? []}
         onClose={() => setSheetOpen(false)}
         onSaved={() => { setSheetOpen(false); void reload(); }}
         onDelete={editing ? () => remove(editing) : undefined}
@@ -107,11 +118,10 @@ export function QuotesScreen() {
 type DraftItem = { description: string; quantity: string; unit: string; unit_price: string };
 
 function QuoteFormSheet({
-  visible, quote, contacts, onClose, onSaved, onDelete, token, tenantId,
+  visible, quote, onClose, onSaved, onDelete, token, tenantId,
 }: {
   visible: boolean;
   quote: Quote | null;
-  contacts: Array<{ id: number; name: string }>;
   onClose: () => void;
   onSaved: () => void;
   onDelete?: () => void;
@@ -126,12 +136,15 @@ function QuoteFormSheet({
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<DraftItem[]>([{ description: '', quantity: '1', unit: 'adet', unit_price: '' }]);
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
+  const [contactTitle, setContactTitle] = useState<string | undefined>();
+  const loadContacts = useContactPickerLoader();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
     setTitle(quote?.title ?? '');
     setContactId(quote?.contact_id ?? null);
+    setContactTitle(quote?.contact?.name);
     setStatus(quote?.status ?? 'draft');
     setNotes(quote?.notes ?? '');
     setItems(
@@ -141,8 +154,6 @@ function QuoteFormSheet({
     );
     setSaving(false);
   }, [visible, quote]);
-
-  const contactTitle = contacts.find((c) => c.id === contactId)?.name;
 
   const updateItem = (idx: number, patch: Partial<DraftItem>) => {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
@@ -236,8 +247,8 @@ function QuoteFormSheet({
       <EntityPickerModal
         visible={contactPickerOpen}
         title="Cari seç"
-        items={contacts.map((c): PickableEntity => ({ id: c.id, title: c.name }))}
-        onSelect={(id) => setContactId(id)}
+        loadPage={loadContacts}
+        onSelect={(id, entity) => { setContactId(id); setContactTitle(entity.title); }}
         onClose={() => setContactPickerOpen(false)}
       />
     </>

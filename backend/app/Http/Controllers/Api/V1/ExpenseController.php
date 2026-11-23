@@ -10,6 +10,7 @@ use App\Models\TreasuryAccount;
 use App\Models\TreasuryMovement;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,14 +47,25 @@ class ExpenseController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $q = Expense::query()->with(['vehicle', 'category', 'treasuryAccount'])->orderByDesc('occurred_at');
+        $q = Expense::query()->with(['vehicle', 'category', 'treasuryAccount', 'contact:id,name'])->orderByDesc('occurred_at')->orderByDesc('id');
         if ($request->filled('vehicle_id')) {
             $q->where('vehicle_id', $request->integer('vehicle_id'));
+        }
+        if ($request->filled('category_id')) {
+            $q->where('expense_category_id', $request->integer('category_id'));
+        }
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $q->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('description'), [$like])
+                    ->orWhereHas('category', fn ($c) => $c->whereRaw(Pagination::likeSql('name'), [$like]))
+                    ->orWhereHas('vehicle', fn ($v) => $v->whereRaw(Pagination::likeSql('plate'), [$like]));
+            });
         }
 
         $canFin = FinancialVisibility::allowed($request);
 
-        return response()->json($q->paginate(25)->through(function (Expense $expense) use ($canFin) {
+        return response()->json($q->paginate(Pagination::perPage($request))->through(function (Expense $expense) use ($canFin) {
             self::maskExpenseRelations($expense, $canFin);
 
             return $expense;

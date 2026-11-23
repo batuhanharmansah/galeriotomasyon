@@ -7,6 +7,7 @@ use App\Models\Loan;
 use App\Models\LoanInstallment;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,8 +19,13 @@ class LoanController extends Controller
     {
         $canFin = FinancialVisibility::allowed($request);
 
+        $q = Loan::query()->withSum('installments as paid_sum', 'paid_amount')->orderByDesc('id');
+        if ($search = Pagination::searchTerm($request)) {
+            $q->whereRaw(Pagination::likeSql('lender_name'), [Pagination::likePattern($search)]);
+        }
+
         return response()->json(
-            Loan::query()->withSum('installments as paid_sum', 'paid_amount')->orderByDesc('id')->paginate(25)
+            $q->paginate(Pagination::perPage($request))
                 ->through(function (Loan $loan) use ($canFin) {
                     return self::transformLoanForResponse($loan, $canFin);
                 }),

@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\PayrollPayment;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -16,7 +17,18 @@ class EmployeeController extends Controller
     {
         $canFin = FinancialVisibility::allowed($request);
 
-        return response()->json(Employee::query()->orderBy('name')->paginate(25)->through(function (Employee $e) use ($canFin) {
+        $q = Employee::query()->orderBy('name')->orderBy('id');
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $q->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('name'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('title'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('department'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('phone'), [$like]);
+            });
+        }
+
+        return response()->json($q->paginate(Pagination::perPage($request))->through(function (Employee $e) use ($canFin) {
             if ($canFin) {
                 return $e;
             }

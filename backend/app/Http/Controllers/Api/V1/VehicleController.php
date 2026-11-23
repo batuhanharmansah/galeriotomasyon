@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Vehicle;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -17,14 +18,15 @@ class VehicleController extends Controller
         if ($status = $request->query('status')) {
             $q->where('status', $status);
         }
-        if ($search = $request->query('q')) {
-            $q->where(function ($qq) use ($search): void {
-                $qq->where('plate', 'like', '%'.$search.'%')
-                    ->orWhere('vin', 'like', '%'.$search.'%');
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $q->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('plate'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('vin'), [$like]);
             });
         }
 
-        $perPage = min(100, max(1, (int) $request->query('per_page', 25)));
+        $perPage = Pagination::perPage($request);
 
         $canFin = FinancialVisibility::allowed($request);
 

@@ -9,6 +9,7 @@ use App\Models\VehicleSale;
 use App\Services\AuditLogger;
 use App\Services\VehicleSaleService;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -24,15 +25,16 @@ class VehicleSaleController extends Controller
             ->orderByDesc('sold_at')
             ->orderByDesc('id');
 
-        if ($search = $request->query('q')) {
-            $q->where(function ($qq) use ($search): void {
-                $qq->where('sale_invoice_no', 'like', '%'.$search.'%')
-                    ->orWhereHas('vehicle', fn ($v) => $v->where('plate', 'like', '%'.$search.'%'))
-                    ->orWhereHas('contact', fn ($c) => $c->where('name', 'like', '%'.$search.'%'));
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $q->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('sale_invoice_no'), [$like])
+                    ->orWhereHas('vehicle', fn ($v) => $v->whereRaw(Pagination::likeSql('plate'), [$like]))
+                    ->orWhereHas('contact', fn ($c) => $c->whereRaw(Pagination::likeSql('name'), [$like]));
             });
         }
 
-        $perPage = min(100, max(1, (int) $request->query('per_page', 25)));
+        $perPage = Pagination::perPage($request);
         $canFin = FinancialVisibility::allowed($request);
 
         return response()->json($q->paginate($perPage)->through(function (VehicleSale $sale) use ($canFin) {

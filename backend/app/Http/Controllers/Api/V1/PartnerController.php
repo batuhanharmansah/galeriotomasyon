@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Partner;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -13,14 +14,14 @@ class PartnerController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $q = Partner::query()->orderBy('sort_order')->orderBy('name');
-        if ($search = $request->query('q')) {
-            $q->where('name', 'like', '%'.$search.'%');
+        $q = Partner::query()->orderBy('sort_order')->orderBy('name')->orderBy('id');
+        if ($search = Pagination::searchTerm($request)) {
+            $q->whereRaw(Pagination::likeSql('name'), [Pagination::likePattern($search)]);
         }
 
         $canFin = FinancialVisibility::allowed($request);
 
-        return response()->json($q->paginate(25)->through(function (Partner $p) use ($canFin) {
+        return response()->json($q->paginate(Pagination::perPage($request))->through(function (Partner $p) use ($canFin) {
             if ($canFin) {
                 return $p;
             }

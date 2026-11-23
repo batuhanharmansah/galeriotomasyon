@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\ContactMovement;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,13 +21,19 @@ class ContactController extends Controller
         if ($type = $request->query('type')) {
             $query->where('type', $type);
         }
-        if ($search = $request->query('q')) {
-            $query->where('name', 'like', '%'.$search.'%');
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $query->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('name'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('phone'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('email'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('tax_id'), [$like]);
+            });
         }
 
         $canFin = FinancialVisibility::allowed($request);
 
-        return response()->json($query->paginate(25)->through(function (Contact $c) use ($canFin) {
+        return response()->json($query->paginate(Pagination::perPage($request))->through(function (Contact $c) use ($canFin) {
             if ($canFin) {
                 return $c;
             }

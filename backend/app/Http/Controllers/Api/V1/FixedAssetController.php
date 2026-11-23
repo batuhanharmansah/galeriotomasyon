@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FixedAsset;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,12 +15,12 @@ class FixedAssetController extends Controller
     public function index(Request $request): JsonResponse
     {
         $canFin = FinancialVisibility::allowed($request);
-        $q = FixedAsset::query()->orderByDesc('purchase_date');
-        if ($search = $request->query('q')) {
-            $q->where('name', 'like', '%'.$search.'%');
+        $q = FixedAsset::query()->orderByDesc('purchase_date')->orderByDesc('id');
+        if ($search = Pagination::searchTerm($request)) {
+            $q->whereRaw(Pagination::likeSql('name'), [Pagination::likePattern($search)]);
         }
 
-        return response()->json($q->paginate(25)->through(function (FixedAsset $a) use ($canFin) {
+        return response()->json($q->paginate(Pagination::perPage($request))->through(function (FixedAsset $a) use ($canFin) {
             if ($canFin) {
                 return $a;
             }

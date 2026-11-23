@@ -9,7 +9,8 @@ import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { FormSheet, HeaderActionButton, LabeledInput } from '../components/FormSheet';
-import { useResource } from '../hooks/useResource';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
 import { useAuth } from '../auth/AuthContext';
 import { adjustProductStock, createProduct, deleteProduct, listProducts, updateProduct, type Product } from '../api';
 import { palette, radius, spacing, typography } from '../theme';
@@ -20,14 +21,24 @@ export function ProductsScreen() {
   const canFin = hasPermission('financials.view');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
-  const { data, loading, refreshing, error, reload } = useResource((t, tid) => listProducts(t, tid));
-  const items = data?.data ?? [];
+  const {
+    items,
+    total: totalCount,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource((t, tid, page) => listProducts(t, tid, page));
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Ürün Yönetimi"
-        subtitle={`${items.length} ürün`}
+        subtitle={`${totalCount ?? items.length} ürün`}
         right={canManage ? <HeaderActionButton label="Ekle" onPress={() => { setEditing(null); setSheetOpen(true); }} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -52,6 +63,7 @@ export function ProductsScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
 
       <ProductFormSheet
         visible={sheetOpen}

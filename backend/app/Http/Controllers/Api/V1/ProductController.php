@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,16 +15,17 @@ class ProductController extends Controller
     public function index(Request $request): JsonResponse
     {
         $canFin = FinancialVisibility::allowed($request);
-        $q = Product::query()->orderBy('name');
-        if ($search = $request->query('q')) {
-            $q->where(function ($qq) use ($search): void {
-                $qq->where('name', 'like', '%'.$search.'%')
-                    ->orWhere('sku', 'like', '%'.$search.'%')
-                    ->orWhere('barcode', 'like', '%'.$search.'%');
+        $q = Product::query()->orderBy('name')->orderBy('id');
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $q->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('name'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('sku'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('barcode'), [$like]);
             });
         }
 
-        return response()->json($q->paginate(50)->through(function (Product $p) use ($canFin) {
+        return response()->json($q->paginate(Pagination::perPage($request))->through(function (Product $p) use ($canFin) {
             if ($canFin) {
                 return $p;
             }

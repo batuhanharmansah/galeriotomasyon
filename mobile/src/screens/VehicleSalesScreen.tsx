@@ -9,15 +9,16 @@ import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { ChipSelect, FormSheet, HeaderActionButton, LabeledInput } from '../components/FormSheet';
-import { EntityPickerModal, type PickableEntity } from '../components/EntityPickerModal';
+import { EntityPickerModal } from '../components/EntityPickerModal';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
 import { useResource } from '../hooks/useResource';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
+import { useContactPickerLoader, useVehiclePickerLoader } from '../hooks/usePickerLoaders';
 import { useAuth } from '../auth/AuthContext';
 import {
   createVehicleSale,
   deleteVehicleSale,
-  listContacts,
   listTreasuryAccounts,
-  listVehicles,
   listVehicleSales,
   type VehicleSale,
   type VehicleSaleInput,
@@ -29,14 +30,21 @@ export function VehicleSalesScreen() {
   const { token, tenantId, hasPermission } = useAuth();
   const canManage = hasPermission('vehicle_sales.manage') && hasPermission('financials.view');
   const [createOpen, setCreateOpen] = useState(false);
-  const { data, loading, refreshing, error, reload } = useResource((t, tid) => listVehicleSales(t, tid));
-  const { data: vehiclesRes } = useResource((t, tid) => listVehicles(t, tid));
-  const { data: contactsRes } = useResource((t, tid) => listContacts(t, tid));
+  const {
+    items,
+    total: totalCount,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource((t, tid, page) => listVehicleSales(t, tid, page));
   const { data: treasuryRes } = useResource((t, tid) => listTreasuryAccounts(t, tid));
 
-  const items = data?.data ?? [];
   const total = items.reduce((acc, s) => acc + Number(s.sale_price || 0), 0);
-  const inStockVehicles = (vehiclesRes?.data ?? []).filter((v) => v.status === 'in_stock');
 
   const cancelSale = useCallback(
     (sale: VehicleSale) => {
@@ -65,10 +73,10 @@ export function VehicleSalesScreen() {
   );
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Araç satışları"
-        subtitle={`${items.length} satış · toplam ${formatMoney(total)} ₺`}
+        subtitle={`${totalCount ?? items.length} satış · yüklenen toplam ${formatMoney(total)} ₺`}
         right={canManage ? <HeaderActionButton label="Yeni satış" onPress={() => setCreateOpen(true)} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -91,12 +99,11 @@ export function VehicleSalesScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
       {canManage && items.length > 0 ? <Text style={styles.hint}>Bir satışı iptal etmek için basılı tutun.</Text> : null}
 
       <CreateSaleSheet
         visible={createOpen}
-        vehicles={inStockVehicles}
-        contacts={contactsRes?.data ?? []}
         treasuryAccounts={treasuryRes?.data ?? []}
         onClose={() => setCreateOpen(false)}
         onSaved={() => {
@@ -143,8 +150,6 @@ function labelOfPayment(v: string): string {
 
 function CreateSaleSheet({
   visible,
-  vehicles,
-  contacts,
   treasuryAccounts,
   onClose,
   onSaved,
@@ -152,8 +157,6 @@ function CreateSaleSheet({
   tenantId,
 }: {
   visible: boolean;
-  vehicles: Array<{ id: number; plate: string; brand?: string; model?: string }>;
-  contacts: Array<{ id: number; name: string }>;
   treasuryAccounts: Array<{ id: number; name: string }>;
   onClose: () => void;
   onSaved: () => void;
@@ -163,6 +166,10 @@ function CreateSaleSheet({
   const today = new Date().toISOString().slice(0, 10);
   const [vehicleId, setVehicleId] = useState<number | null>(null);
   const [contactId, setContactId] = useState<number | null>(null);
+  const [vehicleTitle, setVehicleTitle] = useState<string | undefined>();
+  const [contactTitle, setContactTitle] = useState<string | undefined>();
+  const loadVehicles = useVehiclePickerLoader({ status: 'in_stock' });
+  const loadContacts = useContactPickerLoader();
   const [treasuryAccountId, setTreasuryAccountId] = useState<number | null>(null);
   const [salePrice, setSalePrice] = useState('');
   const [invoiceNo, setInvoiceNo] = useState('');
@@ -177,6 +184,8 @@ function CreateSaleSheet({
     if (!visible) return;
     setVehicleId(null);
     setContactId(null);
+    setVehicleTitle(undefined);
+    setContactTitle(undefined);
     setTreasuryAccountId(null);
     setSalePrice('');
     setInvoiceNo('');
@@ -185,9 +194,6 @@ function CreateSaleSheet({
     setNotes('');
     setSaving(false);
   }, [visible, today]);
-
-  const vehicleTitle = vehicles.find((v) => v.id === vehicleId)?.plate;
-  const contactTitle = contacts.find((c) => c.id === contactId)?.name;
 
   const submit = useCallback(async () => {
     if (!token || !tenantId) return;
@@ -232,7 +238,7 @@ function CreateSaleSheet({
           <Pressable onPress={() => setContactPickerOpen(true)} style={styles.pickerField}>
             <Text style={styles.pickerFieldText}>{contactTitle ?? 'Seçili değil'}</Text>
             {contactId ? (
-              <Pressable onPress={() => setContactId(null)} hitSlop={8}>
+              <Pressable onPress={() => { setContactId(null); setContactTitle(undefined); }} hitSlop={8}>
                 <Ionicons name="close-circle" size={18} color={palette.textMuted} />
               </Pressable>
             ) : (
@@ -263,16 +269,16 @@ function CreateSaleSheet({
       <EntityPickerModal
         visible={vehiclePickerOpen}
         title="Stoktaki araç seç"
-        items={vehicles.map((v): PickableEntity => ({ id: v.id, title: v.plate, subtitle: [v.brand, v.model].filter(Boolean).join(' ') }))}
-        onSelect={(id) => setVehicleId(id)}
+        loadPage={loadVehicles}
+        onSelect={(id, entity) => { setVehicleId(id); setVehicleTitle(entity.title); }}
         onClose={() => setVehiclePickerOpen(false)}
         emptyLabel="Stokta araç yok"
       />
       <EntityPickerModal
         visible={contactPickerOpen}
         title="Cari seç"
-        items={contacts.map((c): PickableEntity => ({ id: c.id, title: c.name }))}
-        onSelect={(id) => setContactId(id)}
+        loadPage={loadContacts}
+        onSelect={(id, entity) => { setContactId(id); setContactTitle(entity.title); }}
         onClose={() => setContactPickerOpen(false)}
       />
     </>

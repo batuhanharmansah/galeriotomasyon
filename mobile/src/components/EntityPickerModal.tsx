@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ListRow, listDivider } from './ListRow';
 import { Empty } from './Empty';
+import { LoadMoreFooter } from './LoadMoreFooter';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { palette, radius, spacing, typography } from '../theme';
 
 export type PickableEntity = {
@@ -11,34 +13,122 @@ export type PickableEntity = {
   subtitle?: string;
 };
 
+export type PickerPage = {
+  items: PickableEntity[];
+  hasMore: boolean;
+};
+
+/** Sunucu tarafı arama + sayfalama: `q` boş olabilir, `page` 1'den başlar. */
+export type PickerPageLoader = (params: { q: string; page: number }) => Promise<PickerPage>;
+
 /**
- * Tam ekran, aramalı seçim modali. Uzun olabilecek listeler için
- * (araç, cari) — ChipSelect'in yerini alır.
+ * Tam ekran, sunucu tarafı aramalı seçim modali. Liste bellekte tutulmaz;
+ * her arama (`?q=`) ve sayfa (`?page=`) API'den istenir, uzun listeler sonsuz kaydırır.
  */
 export function EntityPickerModal({
   visible,
   title,
-  items,
+  loadPage,
   onSelect,
   onClose,
+  excludeIds,
   emptyLabel = 'Kayıt bulunamadı',
 }: {
   visible: boolean;
   title: string;
-  items: PickableEntity[];
-  onSelect: (id: number) => void;
+  loadPage: PickerPageLoader;
+  /** Seçilen kaydın id'si ve tüm bilgisi döner; üst bileşen etiketi saklayabilsin diye. */
+  onSelect: (id: number, entity: PickableEntity) => void;
   onClose: () => void;
+  /** Zaten seçilmiş kayıtlar listede gösterilmez. */
+  excludeIds?: number[];
   emptyLabel?: string;
 }) {
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query, 350);
+  const [items, setItems] = useState<PickableEntity[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('tr-TR');
-    if (!q) return items;
-    return items.filter((it) =>
-      (it.title + ' ' + (it.subtitle ?? '')).toLocaleLowerCase('tr-TR').includes(q),
-    );
-  }, [items, query]);
+  const loadPageRef = useRef(loadPage);
+  loadPageRef.current = loadPage;
+  const requestIdRef = useRef(0);
+  const pageRef = useRef(1);
+  const busyRef = useRef(false);
+
+  // Modal her açıldığında aramayı sıfırla.
+  useEffect(() => {
+    if (visible) setQuery('');
+  }, [visible]);
+
+  const loadFirstPage = useCallback(async (q: string) => {
+    const requestId = ++requestIdRef.current;
+    busyRef.current = true;
+    setLoading(true);
+    setLoadingMore(false);
+    setError(null);
+    setMoreError(null);
+    try {
+      const res = await loadPageRef.current({ q, page: 1 });
+      if (requestId !== requestIdRef.current) return;
+      pageRef.current = 1;
+      setItems(res.items);
+      setHasMore(res.hasMore);
+    } catch (e) {
+      if (requestId !== requestIdRef.current) return;
+      setItems([]);
+      setHasMore(false);
+      setError(e instanceof Error ? e.message : 'Liste yüklenemedi');
+    } finally {
+      if (requestId === requestIdRef.current) {
+        busyRef.current = false;
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    void loadFirstPage(debouncedQuery.trim());
+  }, [visible, debouncedQuery, loadFirstPage]);
+
+  const fetchMore = useCallback(
+    async (isRetry: boolean) => {
+      if (!hasMore || busyRef.current) return;
+      if (moreError && !isRetry) return;
+      const requestId = requestIdRef.current;
+      busyRef.current = true;
+      setLoadingMore(true);
+      setMoreError(null);
+      try {
+        const nextPage = pageRef.current + 1;
+        const res = await loadPageRef.current({ q: debouncedQuery.trim(), page: nextPage });
+        if (requestId !== requestIdRef.current) return;
+        pageRef.current = nextPage;
+        setItems((prev) => {
+          const seen = new Set(prev.map((it) => it.id));
+          return [...prev, ...res.items.filter((it) => !seen.has(it.id))];
+        });
+        setHasMore(res.hasMore);
+      } catch (e) {
+        if (requestId !== requestIdRef.current) return;
+        setMoreError(e instanceof Error ? e.message : 'Sonraki sayfa yüklenemedi');
+      } finally {
+        if (requestId === requestIdRef.current) {
+          busyRef.current = false;
+          setLoadingMore(false);
+        }
+      }
+    },
+    [hasMore, moreError, debouncedQuery],
+  );
+
+  const visibleItems = excludeIds && excludeIds.length > 0 ? items.filter((it) => !excludeIds.includes(it.id)) : items;
+  // Arama kutusu ile debounce'lanmış sorgu farklıysa kullanıcı yazmaya devam ediyor demektir.
+  const searching = loading || query.trim() !== debouncedQuery.trim();
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -59,26 +149,41 @@ export function EntityPickerModal({
               placeholderTextColor={palette.textSubtle}
               style={styles.searchInput}
               autoFocus
+              autoCorrect={false}
+              returnKeyType="search"
             />
+            {searching ? <ActivityIndicator size="small" color={palette.brandGlow} /> : null}
           </View>
-          {filtered.length === 0 ? (
+          {error ? (
+            <Pressable onPress={() => void loadFirstPage(debouncedQuery.trim())} accessibilityRole="button">
+              <Text style={styles.errorText}>{error} — Tekrar dene</Text>
+            </Pressable>
+          ) : null}
+          {visibleItems.length === 0 && !searching && !error ? (
             <Empty title={emptyLabel} iconName="search-outline" />
           ) : (
-            <View style={{ maxHeight: 420 }}>
-              {filtered.map((it, idx) => (
-                <View key={it.id}>
-                  <ListRow
-                    title={it.title}
-                    subtitle={it.subtitle}
-                    onPress={() => {
-                      onSelect(it.id);
-                      onClose();
-                    }}
-                  />
-                  {idx < filtered.length - 1 ? <View style={listDivider} /> : null}
-                </View>
-              ))}
-            </View>
+            <FlatList
+              style={styles.list}
+              data={visibleItems}
+              keyExtractor={(it) => String(it.id)}
+              keyboardShouldPersistTaps="handled"
+              onEndReached={() => void fetchMore(false)}
+              onEndReachedThreshold={0.4}
+              ItemSeparatorComponent={() => <View style={listDivider} />}
+              renderItem={({ item }) => (
+                <ListRow
+                  title={item.title}
+                  subtitle={item.subtitle}
+                  onPress={() => {
+                    onSelect(item.id, item);
+                    onClose();
+                  }}
+                />
+              )}
+              ListFooterComponent={
+                <LoadMoreFooter loading={loadingMore} error={moreError} onRetry={() => void fetchMore(true)} />
+              }
+            />
           )}
         </Pressable>
       </Pressable>
@@ -126,4 +231,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   searchInput: { flex: 1, color: palette.textStrong, fontSize: 15, paddingVertical: 10 },
+  list: { maxHeight: 420 },
+  errorText: { ...typography.caption, color: palette.danger, fontWeight: '600' },
 });

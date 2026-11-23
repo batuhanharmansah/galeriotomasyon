@@ -10,19 +10,20 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { Section } from '../components/Section';
 import { formatMoney } from '../components/MoneyText';
 import { ChipSelect, FormSheet, HeaderActionButton, LabeledInput } from '../components/FormSheet';
-import { EntityPickerModal, type PickableEntity } from '../components/EntityPickerModal';
+import { EntityPickerModal } from '../components/EntityPickerModal';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
 import { useResource } from '../hooks/useResource';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
+import { useContactPickerLoader, useVehiclePickerLoader } from '../hooks/usePickerLoaders';
 import { useAuth } from '../auth/AuthContext';
 import {
   createExpense,
   createExpenseCategory,
   deleteExpense,
   deleteExpenseCategory,
-  listContacts,
   listExpenseCategories,
   listExpenses,
   listTreasuryAccounts,
-  listVehicles,
   updateExpense,
   updateExpenseCategory,
   type Expense,
@@ -41,13 +42,21 @@ export function ExpensesScreen() {
   const [editingCat, setEditingCat] = useState<ExpenseCategory | null>(null);
   const [catBusy, setCatBusy] = useState(false);
 
-  const { data: exp, loading, refreshing, error, reload } = useResource((t, tid) => listExpenses(t, tid));
+  const {
+    items: expenses,
+    total: totalCount,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource((t, tid, page) => listExpenses(t, tid, page));
   const { data: cats, reload: reloadCats } = useResource((t, tid) => listExpenseCategories(t, tid));
-  const { data: vehiclesRes } = useResource((t, tid) => listVehicles(t, tid));
-  const { data: contactsRes } = useResource((t, tid) => listContacts(t, tid));
   const { data: treasuryRes } = useResource((t, tid) => listTreasuryAccounts(t, tid));
 
-  const expenses = exp?.data ?? [];
   const categories: ExpenseCategory[] = Array.isArray(cats)
     ? (cats as ExpenseCategory[])
     : ((cats as { data?: ExpenseCategory[] })?.data ?? []);
@@ -104,10 +113,10 @@ export function ExpensesScreen() {
   );
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Masraflar"
-        subtitle={`${expenses.length} hareket · toplam ${formatMoney(total)} ₺`}
+        subtitle={`${totalCount ?? expenses.length} hareket · yüklenen toplam ${formatMoney(total)} ₺`}
         right={canManage ? <HeaderActionButton label="Ekle" onPress={openCreate} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -130,6 +139,7 @@ export function ExpensesScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
 
       <Pressable onPress={() => setShowCats((x) => !x)} style={({ pressed }) => [styles.toggle, pressed && { opacity: 0.85 }]}>
         <Ionicons name={showCats ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textStrong} />
@@ -196,8 +206,6 @@ export function ExpensesScreen() {
         expense={editing}
         canFin={hasPermission('financials.view')}
         categories={categories}
-        vehicles={vehiclesRes?.data ?? []}
-        contacts={contactsRes?.data ?? []}
         treasuryAccounts={treasuryRes?.data ?? []}
         onClose={() => setSheetOpen(false)}
         onSaved={() => {
@@ -242,8 +250,6 @@ function ExpenseFormSheet({
   expense,
   canFin,
   categories,
-  vehicles,
-  contacts,
   treasuryAccounts,
   onClose,
   onSaved,
@@ -254,8 +260,6 @@ function ExpenseFormSheet({
   expense: Expense | null;
   canFin: boolean;
   categories: ExpenseCategory[];
-  vehicles: Array<{ id: number; plate: string }>;
-  contacts: Array<{ id: number; name: string }>;
   treasuryAccounts: Array<{ id: number; name: string }>;
   onClose: () => void;
   onSaved: () => void;
@@ -270,6 +274,11 @@ function ExpenseFormSheet({
   const [treasuryAccountId, setTreasuryAccountId] = useState<number | null>(null);
   const [vehicleId, setVehicleId] = useState<number | null>(null);
   const [contactId, setContactId] = useState<number | null>(null);
+  // Sunucu tarafı aramada liste bellekte olmadığı için seçilen kaydın etiketi ayrıca tutulur.
+  const [vehicleTitle, setVehicleTitle] = useState<string | undefined>();
+  const [contactTitle, setContactTitle] = useState<string | undefined>();
+  const loadVehicles = useVehiclePickerLoader();
+  const loadContacts = useContactPickerLoader();
   const [vehiclePickerOpen, setVehiclePickerOpen] = useState(false);
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -283,13 +292,12 @@ function ExpenseFormSheet({
     setCategoryId(expense?.expense_category_id ?? expense?.category?.id ?? null);
     setTreasuryAccountId(expense?.treasury_account_id ?? expense?.treasury_account?.id ?? null);
     setVehicleId(expense?.vehicle_id ?? expense?.vehicle?.id ?? null);
-    setContactId(expense?.contact_id ?? null);
+    setContactId(expense?.contact_id ?? expense?.contact?.id ?? null);
+    setVehicleTitle(expense?.vehicle?.plate);
+    setContactTitle(expense?.contact?.name);
     setSaving(false);
     setDeleting(false);
   }, [visible, expense, today]);
-
-  const vehicleTitle = vehicles.find((v) => v.id === vehicleId)?.plate;
-  const contactTitle = contacts.find((c) => c.id === contactId)?.name;
 
   const submit = useCallback(async () => {
     if (!token || !tenantId) return;
@@ -377,7 +385,7 @@ function ExpenseFormSheet({
           <Pressable onPress={() => setVehiclePickerOpen(true)} style={styles.pickerField}>
             <Text style={styles.pickerFieldText}>{vehicleTitle ?? 'Seçili değil'}</Text>
             {vehicleId ? (
-              <Pressable onPress={() => setVehicleId(null)} hitSlop={8}>
+              <Pressable onPress={() => { setVehicleId(null); setVehicleTitle(undefined); }} hitSlop={8}>
                 <Ionicons name="close-circle" size={18} color={palette.textMuted} />
               </Pressable>
             ) : (
@@ -390,7 +398,7 @@ function ExpenseFormSheet({
           <Pressable onPress={() => setContactPickerOpen(true)} style={styles.pickerField}>
             <Text style={styles.pickerFieldText}>{contactTitle ?? 'Seçili değil'}</Text>
             {contactId ? (
-              <Pressable onPress={() => setContactId(null)} hitSlop={8}>
+              <Pressable onPress={() => { setContactId(null); setContactTitle(undefined); }} hitSlop={8}>
                 <Ionicons name="close-circle" size={18} color={palette.textMuted} />
               </Pressable>
             ) : (
@@ -404,15 +412,15 @@ function ExpenseFormSheet({
       <EntityPickerModal
         visible={vehiclePickerOpen}
         title="Araç seç"
-        items={vehicles.map((v): PickableEntity => ({ id: v.id, title: v.plate }))}
-        onSelect={(id) => setVehicleId(id)}
+        loadPage={loadVehicles}
+        onSelect={(id, entity) => { setVehicleId(id); setVehicleTitle(entity.title); }}
         onClose={() => setVehiclePickerOpen(false)}
       />
       <EntityPickerModal
         visible={contactPickerOpen}
         title="Cari seç"
-        items={contacts.map((c): PickableEntity => ({ id: c.id, title: c.name }))}
-        onSelect={(id) => setContactId(id)}
+        loadPage={loadContacts}
+        onSelect={(id, entity) => { setContactId(id); setContactTitle(entity.title); }}
         onClose={() => setContactPickerOpen(false)}
       />
     </>

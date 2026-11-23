@@ -4,6 +4,7 @@ import { Screen } from '../components/Screen';
 import { Header } from '../components/Header';
 import { Card } from '../components/Card';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { LegalLinks } from '../components/LegalLinks';
 import { useAuth } from '../auth/AuthContext';
 import { palette, radius, spacing, typography } from '../theme';
 import type { MoreScreenProps } from '../navigation/types';
@@ -29,7 +30,8 @@ type TileKey =
   | 'Quotes'
   | 'Search'
   | 'Reports'
-  | 'Analytics';
+  | 'Analytics'
+  | 'Account';
 
 type Tile = {
   key: TileKey;
@@ -62,6 +64,7 @@ const TILES: Tile[] = [
   { key: 'DigitalWallets', label: 'Dijital cüzdan', desc: 'Banka/IBAN bilgileri', icon: 'card', color: '#67e8f9', bg: 'rgba(6,182,212,0.18)' },
   { key: 'ExchangeRates', label: 'Döviz kurları', desc: 'Güncel TL karşılıkları', icon: 'cash', color: '#34d399', bg: 'rgba(34,211,165,0.18)' },
   { key: 'Helpers', label: 'Yardımcı araçlar', desc: 'Hesap makineleri', icon: 'calculator', color: '#f0abfc', bg: 'rgba(232,121,249,0.18)' },
+  { key: 'Account', label: 'Hesap & gizlilik', desc: 'KVKK, verilerim, hesabı sil', icon: 'lock-closed', color: '#fca5a5', bg: 'rgba(248,113,113,0.18)' },
 ];
 
 export function MoreIndexScreen({ navigation }: MoreScreenProps<'MoreIndex'>) {
@@ -81,6 +84,7 @@ export function MoreIndexScreen({ navigation }: MoreScreenProps<'MoreIndex'>) {
 
       <View style={{ height: spacing.md }} />
       <PrimaryButton title="Çıkış yap" variant="danger" onPress={() => void logout()} />
+      <LegalLinks />
     </Screen>
   );
 }

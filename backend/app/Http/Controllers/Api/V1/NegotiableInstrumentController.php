@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\NegotiableInstrument;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -13,7 +14,7 @@ class NegotiableInstrumentController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $q = NegotiableInstrument::query()->orderBy('due_date');
+        $q = NegotiableInstrument::query()->orderBy('due_date')->orderBy('id');
         if ($request->filled('status')) {
             $q->where('status', $request->string('status'));
         }
@@ -21,9 +22,18 @@ class NegotiableInstrumentController extends Controller
             $q->where('direction', $request->string('direction'));
         }
 
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $q->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('party_name'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('serial_number'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('bank_name'), [$like]);
+            });
+        }
+
         $canFin = FinancialVisibility::allowed($request);
 
-        return response()->json($q->paginate(25)->through(function (NegotiableInstrument $row) use ($canFin) {
+        return response()->json($q->paginate(Pagination::perPage($request))->through(function (NegotiableInstrument $row) use ($canFin) {
             if ($canFin) {
                 return $row;
             }

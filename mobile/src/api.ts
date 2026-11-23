@@ -1,4 +1,5 @@
-import { API_BASE_URL } from './config';
+import { API_BASE_URL, CONFIG_ERROR } from './config';
+import { ApiError, NETWORK_ERROR_MESSAGE, SERVER_ERROR_MESSAGE, TIMEOUT_ERROR_MESSAGE } from './errors';
 
 export type Tenant = { id: number; name: string; slug: string; pivot?: { title?: string } };
 
@@ -9,22 +10,106 @@ export type User = {
   is_super_admin?: boolean;
 };
 
+/** Kullanım Koşulları / KVKK metni kabul durumu (backend `User::termsStatus()`). */
+export type TermsStatus = {
+  current_version: string;
+  accepted_version: string | null;
+  accepted_at: string | null;
+  requires_acceptance: boolean;
+};
+
 export type AuthResponse = {
   token: string;
   user: User;
   tenants: Tenant[];
+  terms?: TermsStatus;
 };
 
+/**
+ * Laravel paginator JSON. `response()->json($paginator)` alan adlarını üst düzeyde döner
+ * (current_page, last_page, total, next_page_url…); resource koleksiyonlarında ise `meta` altında gelir.
+ * Her iki biçimi de destekliyoruz.
+ */
 export type Paginated<T> = {
   data: T[];
-  meta?: { current_page?: number; last_page?: number; total?: number };
+  current_page?: number;
+  last_page?: number;
+  per_page?: number;
+  total?: number;
+  next_page_url?: string | null;
+  meta?: { current_page?: number; last_page?: number; per_page?: number; total?: number };
   links?: unknown;
 };
+
+/** Sunucu varsayılanı 25, üst sınır 100 (backend `App\Support\Pagination`). */
+export const DEFAULT_PER_PAGE = 25;
+export const MAX_PER_PAGE = 100;
+
+export type ListParams = {
+  page?: number;
+  perPage?: number;
+  /** Sunucu tarafı arama (`?q=`). */
+  q?: string;
+  /** Uç noktaya özgü ek filtreler (örn. status, type). Boş/undefined değerler atlanır. */
+  filters?: Record<string, string | number | boolean | null | undefined>;
+};
+
+export function buildListQuery(params: ListParams = {}): string {
+  const qs = new URLSearchParams();
+  if (params.page && params.page > 1) qs.set('page', String(params.page));
+  if (params.perPage) qs.set('per_page', String(Math.min(MAX_PER_PAGE, Math.max(1, Math.trunc(params.perPage)))));
+  const q = params.q?.trim();
+  if (q) qs.set('q', q);
+  for (const [key, value] of Object.entries(params.filters ?? {})) {
+    if (value === undefined || value === null || value === '') continue;
+    qs.set(key, String(value));
+  }
+  const str = qs.toString();
+  return str ? `?${str}` : '';
+}
+
+export function paginationMeta<T>(res: Paginated<T>): { currentPage: number; lastPage: number; total: number | null } {
+  const currentPage = res.current_page ?? res.meta?.current_page ?? 1;
+  const lastPage = res.last_page ?? res.meta?.last_page ?? currentPage;
+  const total = res.total ?? res.meta?.total ?? null;
+  return { currentPage, lastPage, total };
+}
+
+/** Zaman aşımı süreleri (ms). Dosya yükleme (FormData) daha uzun sürebilir. */
+const REQUEST_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+/**
+ * Oturum açıkken herhangi bir uç 401 dönerse (token iptal/süresi dolmuş) çağrılır.
+ * AuthContext burada yerel oturumu temizleyip girişe yönlendirir.
+ */
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
+function extractErrorMessage(data: unknown, status: number): string {
+  if (data && typeof data === 'object') {
+    const body = data as { message?: unknown; errors?: unknown };
+    if (body.errors && typeof body.errors === 'object') {
+      const first = Object.values(body.errors as Record<string, unknown>).flat()[0];
+      if (typeof first === 'string' && first) return first;
+    }
+    if (typeof body.message === 'string' && body.message) return body.message;
+  }
+  return `Hata (${status})`;
+}
 
 export async function apiFetch<T>(
   path: string,
   options: RequestInit & { token?: string | null; tenantId?: number | null } = {},
 ): Promise<T> {
+  if (CONFIG_ERROR) {
+    throw new ApiError('http', CONFIG_ERROR);
+  }
+
   const { token, tenantId, headers: hdrs, ...rest } = options;
   const headers = new Headers(hdrs);
   headers.set('Accept', 'application/json');
@@ -38,30 +123,43 @@ export async function apiFetch<T>(
     headers.set('X-Tenant-Id', String(tenantId));
   }
 
+  const controller = new AbortController();
+  const timeoutMs = typeof FormData !== 'undefined' && rest.body instanceof FormData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   let res: Response;
+  let text: string;
   try {
-    res = await fetch(`${API_BASE_URL}/api${path}`, { ...rest, headers });
+    res = await fetch(`${API_BASE_URL}/api${path}`, { signal: controller.signal, ...rest, headers });
+    text = await res.text();
   } catch (e) {
-    if (e instanceof TypeError) {
-      throw new Error(
-        `Sunucuya ulaşılamıyor (${API_BASE_URL}). Backend: bilgisayarda "composer run dev" veya "php artisan serve --host=0.0.0.0 --port=8000" çalışsın; telefon ve PC aynı Wi‑Fi’de olsun. Expo konsolunda [GaleriERP] API_BASE_URL satırına bakın.`,
-      );
+    if (e instanceof Error && e.name === 'AbortError') {
+      throw new ApiError('timeout', TIMEOUT_ERROR_MESSAGE);
     }
-    throw e;
+    if (__DEV__) {
+      console.warn(`[GaleriERP] Sunucuya ulaşılamıyor (${API_BASE_URL}). Backend çalışıyor mu? Telefon ve PC aynı Wi‑Fi'de mi?`, e);
+    }
+    throw new ApiError('network', NETWORK_ERROR_MESSAGE);
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await res.text();
+
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
     data = text;
   }
+
   if (!res.ok) {
-    const msg =
-      typeof data === 'object' && data && 'message' in data
-        ? String((data as { message: string }).message)
-        : `HTTP ${res.status}`;
-    throw new Error(msg);
+    if (res.status === 401 && token) {
+      unauthorizedHandler?.();
+      throw new ApiError('unauthorized', extractErrorMessage(data, res.status), 401);
+    }
+    if (res.status >= 500) {
+      throw new ApiError('server', SERVER_ERROR_MESSAGE, res.status);
+    }
+    throw new ApiError('http', extractErrorMessage(data, res.status), res.status);
   }
   return data as T;
 }
@@ -77,8 +175,8 @@ export async function loginRequest(email: string, password: string): Promise<Aut
   });
 }
 
-export async function fetchMe(token: string): Promise<{ user: User; tenants: Tenant[] }> {
-  return apiFetch<{ user: User; tenants: Tenant[] }>('/v1/me', { token });
+export async function fetchMe(token: string): Promise<{ user: User; tenants: Tenant[]; terms?: TermsStatus }> {
+  return apiFetch<{ user: User; tenants: Tenant[]; terms?: TermsStatus }>('/v1/me', { token });
 }
 
 export async function fetchPermissions(token: string, tenantId: number | null): Promise<string[]> {
@@ -294,8 +392,8 @@ export type Vehicle = {
   maintenance_records?: VehicleMaintenance[];
 };
 
-export function listVehicles(token: string, tenantId: number): Promise<Paginated<Vehicle>> {
-  return apiFetch<Paginated<Vehicle>>('/v1/vehicles?per_page=100', { token, tenantId });
+export function listVehicles(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Vehicle>> {
+  return apiFetch<Paginated<Vehicle>>(`/v1/vehicles${buildListQuery(params)}`, { token, tenantId });
 }
 
 export type VehicleShareInfo = {
@@ -505,8 +603,8 @@ export type VehicleSale = {
   notes?: string;
 };
 
-export function listVehicleSales(token: string, tenantId: number): Promise<Paginated<VehicleSale>> {
-  return apiFetch<Paginated<VehicleSale>>('/v1/vehicle-sales?per_page=100', { token, tenantId });
+export function listVehicleSales(token: string, tenantId: number, params?: ListParams): Promise<Paginated<VehicleSale>> {
+  return apiFetch<Paginated<VehicleSale>>(`/v1/vehicle-sales${buildListQuery(params)}`, { token, tenantId });
 }
 
 export type VehicleSaleInput = {
@@ -541,8 +639,8 @@ export type Contact = {
   risk_limit_action?: 'warn' | 'block' | string | null;
 };
 
-export function listContacts(token: string, tenantId: number): Promise<Paginated<Contact>> {
-  return apiFetch<Paginated<Contact>>('/v1/contacts?per_page=100', { token, tenantId });
+export function listContacts(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Contact>> {
+  return apiFetch<Paginated<Contact>>(`/v1/contacts${buildListQuery(params)}`, { token, tenantId });
 }
 
 export type ContactMovement = {
@@ -705,14 +803,15 @@ export type Expense = {
   contact_id?: number | null;
   category?: { id: number; name: string };
   vehicle?: { id: number; plate: string };
+  contact?: { id: number; name: string } | null;
   amount: number | string;
   occurred_at: string;
   description?: string | null;
   treasury_account?: { id: number; name: string };
 };
 
-export function listExpenses(token: string, tenantId: number): Promise<Paginated<Expense>> {
-  return apiFetch<Paginated<Expense>>('/v1/expenses?per_page=100', { token, tenantId });
+export function listExpenses(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Expense>> {
+  return apiFetch<Paginated<Expense>>(`/v1/expenses${buildListQuery(params)}`, { token, tenantId });
 }
 
 export type ExpenseInput = {
@@ -750,8 +849,8 @@ export type Instrument = {
   notes?: string | null;
 };
 
-export function listInstruments(token: string, tenantId: number): Promise<Paginated<Instrument>> {
-  return apiFetch<Paginated<Instrument>>('/v1/instruments?per_page=100', { token, tenantId });
+export function listInstruments(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Instrument>> {
+  return apiFetch<Paginated<Instrument>>(`/v1/instruments${buildListQuery(params)}`, { token, tenantId });
 }
 
 export type InstrumentInput = {
@@ -801,8 +900,8 @@ export type Loan = {
   installments?: LoanInstallment[];
 };
 
-export function listLoans(token: string, tenantId: number): Promise<Paginated<Loan>> {
-  return apiFetch<Paginated<Loan>>('/v1/loans?per_page=100', { token, tenantId });
+export function listLoans(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Loan>> {
+  return apiFetch<Paginated<Loan>>(`/v1/loans${buildListQuery(params)}`, { token, tenantId });
 }
 
 export function getLoan(token: string, tenantId: number, id: number): Promise<Loan> {
@@ -878,8 +977,8 @@ export type Employee = {
   payrollPayments?: PayrollPayment[];
 };
 
-export function listEmployees(token: string, tenantId: number): Promise<Paginated<Employee>> {
-  return apiFetch<Paginated<Employee>>('/v1/employees?per_page=100', { token, tenantId });
+export function listEmployees(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Employee>> {
+  return apiFetch<Paginated<Employee>>(`/v1/employees${buildListQuery(params)}`, { token, tenantId });
 }
 
 export function getEmployee(token: string, tenantId: number, id: number): Promise<Employee> {
@@ -943,8 +1042,8 @@ export type Partner = {
   sort_order?: number | null;
 };
 
-export function listPartners(token: string, tenantId: number): Promise<Paginated<Partner>> {
-  return apiFetch<Paginated<Partner>>('/v1/partners?per_page=100', { token, tenantId });
+export function listPartners(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Partner>> {
+  return apiFetch<Paginated<Partner>>(`/v1/partners${buildListQuery(params)}`, { token, tenantId });
 }
 
 export type PartnerInput = {
@@ -1156,8 +1255,8 @@ export type FixedAsset = {
   useful_life_years?: number | null;
 };
 
-export function listFixedAssets(token: string, tenantId: number): Promise<Paginated<FixedAsset>> {
-  return apiFetch<Paginated<FixedAsset>>('/v1/fixed-assets?per_page=100', { token, tenantId });
+export function listFixedAssets(token: string, tenantId: number, params?: ListParams): Promise<Paginated<FixedAsset>> {
+  return apiFetch<Paginated<FixedAsset>>(`/v1/fixed-assets${buildListQuery(params)}`, { token, tenantId });
 }
 
 export function createFixedAsset(token: string, tenantId: number, body: Partial<FixedAsset> & { name: string }): Promise<FixedAsset> {
@@ -1231,8 +1330,8 @@ export type Product = {
   is_active?: boolean;
 };
 
-export function listProducts(token: string, tenantId: number): Promise<Paginated<Product>> {
-  return apiFetch<Paginated<Product>>('/v1/products?per_page=100', { token, tenantId });
+export function listProducts(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Product>> {
+  return apiFetch<Paginated<Product>>(`/v1/products${buildListQuery(params)}`, { token, tenantId });
 }
 
 export function createProduct(token: string, tenantId: number, body: Partial<Product> & { name: string }): Promise<Product> {
@@ -1280,8 +1379,8 @@ export type Quote = {
   items?: QuoteItem[];
 };
 
-export function listQuotes(token: string, tenantId: number): Promise<Paginated<Quote>> {
-  return apiFetch<Paginated<Quote>>('/v1/quotes?per_page=100', { token, tenantId });
+export function listQuotes(token: string, tenantId: number, params?: ListParams): Promise<Paginated<Quote>> {
+  return apiFetch<Paginated<Quote>>(`/v1/quotes${buildListQuery(params)}`, { token, tenantId });
 }
 
 export function getQuote(token: string, tenantId: number, id: number): Promise<Quote> {

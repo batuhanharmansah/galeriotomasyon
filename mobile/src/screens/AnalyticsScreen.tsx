@@ -10,12 +10,11 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { LabeledInput } from '../components/FormSheet';
 import { EntityPickerModal, type PickableEntity } from '../components/EntityPickerModal';
-import { useResource } from '../hooks/useResource';
+import { useVehiclePickerLoader } from '../hooks/usePickerLoaders';
 import { useAuth } from '../auth/AuthContext';
 import {
   getProfitCompare,
   getVehicleCompare,
-  listVehicles,
   type ProfitCompareResponse,
   type VehicleCompareRow,
 } from '../api';
@@ -119,17 +118,13 @@ function VehicleCompareCard({ token, tenantId }: { token: string | null; tenantI
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: vehiclesData } = useResource((t, tid) => listVehicles(t, tid));
-  const pickable: PickableEntity[] = useMemo(
-    () =>
-      (vehiclesData?.data ?? [])
-        .filter((v) => !selectedIds.includes(v.id))
-        .map((v) => ({ id: v.id, title: v.plate, subtitle: [v.brand, v.model].filter(Boolean).join(' ') })),
-    [vehiclesData, selectedIds],
-  );
+  // Sunucu tarafı aramada araç listesi bellekte olmadığı için seçilen plakalar ayrıca saklanır.
+  const [plates, setPlates] = useState<Record<number, string>>({});
+  const loadVehicles = useVehiclePickerLoader();
 
-  const addVehicle = (id: number) => {
+  const addVehicle = (id: number, entity: PickableEntity) => {
     if (selectedIds.length >= 4) return;
+    setPlates((prev) => ({ ...prev, [id]: entity.title }));
     setSelectedIds((prev) => [...prev, id]);
   };
   const removeVehicle = (id: number) => {
@@ -158,10 +153,9 @@ function VehicleCompareCard({ token, tenantId }: { token: string | null; tenantI
 
       <View style={styles.chipRow}>
         {selectedIds.map((id) => {
-          const v = vehiclesData?.data.find((x) => x.id === id);
           return (
             <View key={id} style={styles.selectedChip}>
-              <Text style={styles.selectedChipText}>{v?.plate ?? `#${id}`}</Text>
+              <Text style={styles.selectedChipText}>{plates[id] ?? `#${id}`}</Text>
               <Pressable onPress={() => removeVehicle(id)} hitSlop={8}>
                 <Ionicons name="close-circle" size={16} color={palette.textMuted} />
               </Pressable>
@@ -208,7 +202,8 @@ function VehicleCompareCard({ token, tenantId }: { token: string | null; tenantI
       <EntityPickerModal
         visible={pickerOpen}
         title="Araç seç"
-        items={pickable}
+        loadPage={loadVehicles}
+        excludeIds={selectedIds}
         onSelect={addVehicle}
         onClose={() => setPickerOpen(false)}
       />

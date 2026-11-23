@@ -7,6 +7,7 @@ use App\Support\TenantScoped;
 use App\Models\Quote;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,18 @@ class QuoteController extends Controller
         $canFin = FinancialVisibility::allowed($request);
         $q = Quote::query()->with('contact:id,name')->orderByDesc('id');
 
-        return response()->json($q->paginate(25)->through(function (Quote $quote) use ($canFin) {
+        if ($request->filled('status')) {
+            $q->where('status', (string) $request->query('status'));
+        }
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $q->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('title'), [$like])
+                    ->orWhereHas('contact', fn ($c) => $c->whereRaw(Pagination::likeSql('name'), [$like]));
+            });
+        }
+
+        return response()->json($q->paginate(Pagination::perPage($request))->through(function (Quote $quote) use ($canFin) {
             if ($canFin) {
                 return $quote;
             }

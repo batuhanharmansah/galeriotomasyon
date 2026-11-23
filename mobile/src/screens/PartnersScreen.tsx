@@ -8,7 +8,8 @@ import { ListRow, listDivider } from '../components/ListRow';
 import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { FormSheet, HeaderActionButton, LabeledInput } from '../components/FormSheet';
-import { useResource } from '../hooks/useResource';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
 import { useAuth } from '../auth/AuthContext';
 import { createPartner, deletePartner, listPartners, updatePartner, type Partner, type PartnerInput } from '../api';
 import { palette, radius, spacing, typography } from '../theme';
@@ -17,8 +18,18 @@ export function PartnersScreen() {
   const { token, tenantId, hasPermission } = useAuth();
   const canManage = hasPermission('partners.manage');
   const canFin = hasPermission('financials.view');
-  const { data, loading, refreshing, error, reload } = useResource((t, tid) => listPartners(t, tid));
-  const items = data?.data ?? [];
+  const {
+    items,
+    total: totalCount,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource((t, tid, page) => listPartners(t, tid, page));
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<Partner | null>(null);
@@ -34,10 +45,10 @@ export function PartnersScreen() {
   }, []);
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Ortaklar"
-        subtitle={`${items.length} ortak`}
+        subtitle={`${totalCount ?? items.length} ortak`}
         right={canManage ? <HeaderActionButton label="Ekle" onPress={openCreate} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -60,6 +71,7 @@ export function PartnersScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
 
       <PartnerFormSheet
         visible={sheetOpen}

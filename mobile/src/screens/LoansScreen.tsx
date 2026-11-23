@@ -11,7 +11,8 @@ import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { FormSheet, HeaderActionButton, LabeledInput } from '../components/FormSheet';
-import { useResource } from '../hooks/useResource';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
 import { useAuth } from '../auth/AuthContext';
 import { createLoan, listLoans, type Loan, type LoanInput } from '../api';
 import type { MoreStackParamList } from '../navigation/types';
@@ -24,15 +25,25 @@ export function LoansScreen() {
   const { token, tenantId, hasPermission } = useAuth();
   const canManage = hasPermission('loans.manage');
   const [createOpen, setCreateOpen] = useState(false);
-  const { data, loading, refreshing, error, reload } = useResource((t, tid) => listLoans(t, tid));
-  const items = data?.data ?? [];
+  const {
+    items,
+    total: totalCount,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource((t, tid, page) => listLoans(t, tid, page));
   const total = items.reduce((a, l) => a + Number(l.principal || 0), 0);
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Krediler"
-        subtitle={`${items.length} kredi · toplam anapara ${formatMoney(total)} ₺`}
+        subtitle={`${totalCount ?? items.length} kredi · yüklenen anapara ${formatMoney(total)} ₺`}
         right={canManage ? <HeaderActionButton label="Kredi ekle" onPress={() => setCreateOpen(true)} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -55,6 +66,7 @@ export function LoansScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
 
       <CreateLoanSheet
         visible={createOpen}

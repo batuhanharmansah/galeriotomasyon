@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -12,7 +12,8 @@ import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { HeaderActionButton } from '../components/FormSheet';
-import { useResource } from '../hooks/useResource';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
 import { useAuth } from '../auth/AuthContext';
 import { listVehicles, type Vehicle } from '../api';
 import { VEHICLE_STATUS_BADGE, VEHICLE_STATUS_LABELS, labelOf } from '../labels';
@@ -20,6 +21,8 @@ import type { VehiclesStackParamList } from '../navigation/types';
 import { palette, radius, spacing, typography } from '../theme';
 
 type Filter = 'all' | 'in_stock' | 'sold' | 'reserved';
+const FILTERS: Filter[] = ['all', 'in_stock', 'sold', 'reserved'];
+const FILTER_LABELS: Record<Filter, string> = { all: 'Tümü', in_stock: 'Stok', sold: 'Satıldı', reserved: 'Rezerve' };
 type Nav = NativeStackNavigationProp<VehiclesStackParamList, 'VehiclesList'>;
 
 export function VehiclesScreen() {
@@ -27,38 +30,35 @@ export function VehiclesScreen() {
   const { hasPermission } = useAuth();
   const canManage = hasPermission('vehicles.manage');
   const [filter, setFilter] = useState<Filter>('all');
-  const { data, loading, refreshing, error, reload } = useResource((token, tid) => listVehicles(token, tid));
-
-  const items = useMemo(() => {
-    const all = data?.data ?? [];
-    if (filter === 'all') return all;
-    return all.filter((v) => v.status === filter);
-  }, [data, filter]);
-
-  const counts = useMemo(() => {
-    const all = data?.data ?? [];
-    return {
-      all: all.length,
-      in_stock: all.filter((x) => x.status === 'in_stock').length,
-      sold: all.filter((x) => x.status === 'sold').length,
-      reserved: all.filter((x) => x.status === 'reserved').length,
-    };
-  }, [data]);
+  const {
+    items,
+    total,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource(
+    (token, tid, page) => listVehicles(token, tid, { ...page, filters: { status: filter === 'all' ? undefined : filter } }),
+    [filter],
+  );
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Araçlar"
-        subtitle={`Toplam ${counts.all} araç · ${counts.in_stock} stokta · ${counts.sold} satıldı`}
+        subtitle={`${FILTER_LABELS[filter]}: ${total ?? items.length} araç`}
         right={canManage ? <HeaderActionButton label="Araç ekle" onPress={() => navigation.navigate('VehicleForm', { mode: 'create' })} /> : undefined}
       />
       <ErrorBanner message={error} />
 
       <View style={styles.filters}>
-        <FilterChip label="Tümü" active={filter === 'all'} count={counts.all} onPress={() => setFilter('all')} />
-        <FilterChip label="Stok" active={filter === 'in_stock'} count={counts.in_stock} onPress={() => setFilter('in_stock')} />
-        <FilterChip label="Satıldı" active={filter === 'sold'} count={counts.sold} onPress={() => setFilter('sold')} />
-        <FilterChip label="Rezerve" active={filter === 'reserved'} count={counts.reserved} onPress={() => setFilter('reserved')} />
+        {FILTERS.map((f) => (
+          <FilterChip key={f} label={FILTER_LABELS[f]} active={filter === f} onPress={() => setFilter(f)} />
+        ))}
       </View>
 
       {loading && items.length === 0 ? (
@@ -82,6 +82,7 @@ export function VehiclesScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
     </Screen>
   );
 }
@@ -110,12 +111,10 @@ function VehicleRow({ v, onPress }: { v: Vehicle; onPress: () => void }) {
   );
 }
 
-function FilterChip({ label, active, count, onPress }: { label: string; active: boolean; count: number; onPress: () => void }) {
+function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.chipPressed]}>
-      <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>
-        {label} · {count}
-      </Text>
+      <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>{label}</Text>
     </Pressable>
   );
 }

@@ -11,7 +11,8 @@ import { Empty } from '../components/Empty';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { formatMoney } from '../components/MoneyText';
 import { FormSheet, HeaderActionButton, LabeledInput, EnumPicker } from '../components/FormSheet';
-import { useResource } from '../hooks/useResource';
+import { LoadMoreFooter } from '../components/LoadMoreFooter';
+import { usePaginatedResource } from '../hooks/usePaginatedResource';
 import { useAuth } from '../auth/AuthContext';
 import {
   createInstrument,
@@ -38,8 +39,18 @@ export function InstrumentsScreen() {
   const { token, tenantId, hasPermission } = useAuth();
   const canManage = hasPermission('instruments.manage');
   const canFin = hasPermission('financials.view');
-  const { data, loading, refreshing, error, reload } = useResource((t, tid) => listInstruments(t, tid));
-  const items = data?.data ?? [];
+  const {
+    items,
+    total,
+    loading,
+    refreshing,
+    loadingMore,
+    loadMoreError,
+    error,
+    loadMore,
+    retryLoadMore,
+    reload,
+  } = usePaginatedResource((t, tid, page) => listInstruments(t, tid, page));
   const pending = items.filter((x) => x.status === 'pending');
   const pendingTotal = pending.reduce((a, x) => a + Number(x.amount || 0), 0);
 
@@ -56,10 +67,10 @@ export function InstrumentsScreen() {
   }, []);
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
+    <Screen refreshing={refreshing} onRefresh={reload} onEndReached={loadMore}>
       <Header
         title="Çek & senet"
-        subtitle={`${items.length} kayıt · ${pending.length} bekleyen (${formatMoney(pendingTotal)} ₺)`}
+        subtitle={`${total ?? items.length} kayıt · yüklenenlerde ${pending.length} bekleyen (${formatMoney(pendingTotal)} ₺)`}
         right={canManage ? <HeaderActionButton label="Ekle" onPress={openCreate} /> : undefined}
       />
       <ErrorBanner message={error} />
@@ -82,6 +93,7 @@ export function InstrumentsScreen() {
           ))}
         </Card>
       )}
+      <LoadMoreFooter loading={loadingMore} error={loadMoreError} onRetry={retryLoadMore} />
 
       <InstrumentFormSheet
         visible={sheetOpen}

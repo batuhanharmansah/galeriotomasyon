@@ -8,6 +8,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\TenantProvisioningService;
+use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -126,7 +127,16 @@ class TenantAdminController extends Controller
             $q->whereNull('registration_fee_paid_at');
         }
 
-        return response()->json($q->paginate(30));
+        if ($search = Pagination::searchTerm($request)) {
+            $like = Pagination::likePattern($search);
+            $q->where(function ($qq) use ($like): void {
+                $qq->whereRaw(Pagination::likeSql('name'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('slug'), [$like])
+                    ->orWhereRaw(Pagination::likeSql('tax_id'), [$like]);
+            });
+        }
+
+        return response()->json($q->paginate(Pagination::perPage($request, 30)));
     }
 
     public function suspend(Tenant $tenant): JsonResponse

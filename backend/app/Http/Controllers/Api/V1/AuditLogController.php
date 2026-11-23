@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Support\AuditActionDictionary;
+use App\Support\Pagination;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,6 @@ class AuditLogController extends Controller
     {
         $filters = $request->validate([
             'action' => ['nullable', 'string', 'max:128'],
-            'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
         ]);
 
         $q = AuditLog::query()
@@ -27,7 +27,7 @@ class AuditLogController extends Controller
             $q->where('action', $filters['action']);
         }
 
-        $paginator = $q->paginate($filters['per_page'] ?? 30)->through(
+        $paginator = $q->paginate(Pagination::perPage($request, 30))->through(
             fn (AuditLog $log) => [
                 'id' => $log->id,
                 'action' => $log->action,
