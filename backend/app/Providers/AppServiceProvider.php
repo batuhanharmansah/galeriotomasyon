@@ -36,6 +36,11 @@ class AppServiceProvider extends ServiceProvider
                 });
         });
 
+        // Uptime monitörleri dakikada 1-2 istek atar; DB/cache/disk probe'unu kötüye kullanıma karşı sınırla.
+        RateLimiter::for('health', function (Request $request) {
+            return Limit::perMinute(30)->by('health:'.$request->ip());
+        });
+
         RateLimiter::for('public-share', function (Request $request) {
             return Limit::perMinute(120)->by($request->ip());
         });
@@ -76,6 +81,18 @@ class AppServiceProvider extends ServiceProvider
                 ->response(function () {
                     return response()->json([
                         'message' => 'Dosya yükleme limiti aşıldı. Lütfen bir dakika bekleyin.',
+                    ], 429);
+                });
+        });
+
+        // Hesap silme / kişisel veri dışa aktarma / koşul kabulü: şifre denemesine karşı sıkı limit
+        RateLimiter::for('account-sensitive', function (Request $request) {
+            $key = $request->user()?->id ?: $request->ip();
+
+            return Limit::perMinute(5)->by('account:'.(string) $key)
+                ->response(function () {
+                    return response()->json([
+                        'message' => 'Çok fazla deneme. Lütfen bir dakika sonra tekrar deneyin.',
                     ], 429);
                 });
         });

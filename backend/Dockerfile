@@ -22,6 +22,7 @@ ARG NGINX_VERSION=1.27
 FROM php:${PHP_VERSION}-fpm-alpine AS base
 
 # Çalışma zamanı kütüphaneleri (build sonunda kalır) + geçici derleme araçları
+# mariadb-client: `galeri:backup-database` için mysqldump (MySQL 8.4 ile geri yükleme provası yapın).
 RUN set -eux; \
     apk add --no-cache \
         freetype \
@@ -31,6 +32,7 @@ RUN set -eux; \
         libzip \
         libwebp \
         tzdata \
+        mariadb-client \
     ; \
     apk add --no-cache --virtual .build-deps \
         $PHPIZE_DEPS \

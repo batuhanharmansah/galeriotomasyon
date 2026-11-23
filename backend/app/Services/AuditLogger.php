@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Support\AuditPropertySanitizer;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Request;
@@ -17,7 +18,8 @@ class AuditLogger
             'action' => $action,
             'subject_type' => $subject ? $subject::class : null,
             'subject_id' => $subject?->getKey(),
-            'properties' => $properties ?: null,
+            // Sırlar gizlenir, kişisel veriler maskelenir (KVKK); bkz. AuditPropertySanitizer.
+            'properties' => $properties !== [] ? AuditPropertySanitizer::sanitize($properties) : null,
             'ip_address' => Request::ip(),
         ]);
     }

@@ -84,6 +84,7 @@ curl -s https://api.ornek.com/api/v1/admin/tenants \
 
 ## 8. Zamanlanmış görevler ve kuyruk
 
+- [ ] Her dağıtımda `php artisan galeri:sync-rbac` çalıştı (deploy.sh otomatik yapar)
 - [ ] Queue worker çalışıyor: `supervisorctl status` (VPS) veya `docker compose ps queue`
 - [ ] Zamanlayıcı çalışıyor: `/etc/cron.d/galeri` (VPS) veya `scheduler` konteyneri; `php artisan schedule:list`
 - [ ] `php artisan queue:failed` boş
@@ -91,7 +92,8 @@ curl -s https://api.ornek.com/api/v1/admin/tenants \
 
 ## 9. Yedek testi
 
-- [ ] Günlük `mysqldump` + `storage/app` yedeği cron'da
+- [ ] Günlük yedek çalışıyor: `php artisan galeri:backup-database` elle çalıştırıldı, `storage/app/backups` altında `-db.sql.gz` + `-files.tar.gz` var; `schedule:list` içinde görünüyor (ayrıntı: [`OPERATIONS.md`](OPERATIONS.md) §3)
+- [ ] `BACKUP_NOTIFY_EMAIL` dolu ve SMTP çalışıyor (başarısız yedek e-postası)
 - [ ] Yedekler sunucu **dışına** kopyalanıyor (S3/rsync/farklı sağlayıcı)
 - [ ] **Geri yükleme provası yapıldı**: yedek, boş bir DB'ye yüklendi ve uygulama açıldı (süre/RTO not edildi)
 - [ ] `APP_KEY` ve `.env` içeriği (parolasız şablon hariç) güvenli şekilde ayrıca saklandı
@@ -99,7 +101,7 @@ curl -s https://api.ornek.com/api/v1/admin/tenants \
 
 ## 10. İzleme
 
-- [ ] Uptime monitörü (UptimeRobot / Better Stack / benzeri): `https://api.ornek.com/up` her 1 dk, bildirim e-posta/SMS
+- [ ] Uptime monitörü (UptimeRobot / Better Stack / benzeri): `https://api.ornek.com/api/health` (200 + `"status":"ok"`) ve `https://api.ornek.com/up` her 1 dk, bildirim e-posta/SMS (bkz. [`OPERATIONS.md`](OPERATIONS.md) §4)
 - [ ] SSL bitiş uyarısı (monitör üzerinden, 14 gün önce)
 - [ ] Disk doluluğu ve MySQL yaşam sinyali için basit uyarı (`df -h`, `systemctl status mysql`)
 - [ ] Log'lar gözden geçirildi: `storage/logs/laravel-*.log`, nginx `error.log`

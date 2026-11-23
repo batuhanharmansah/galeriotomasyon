@@ -239,22 +239,20 @@ deploy ALL=(root) NOPASSWD: /usr/bin/supervisorctl restart galeri-worker\:*, /us
 ```
 
 Zamanlanan işler (`routes/console.php`): `galeri:dispatch-reminders` (saatlik), `galeri:generate-recurring-transactions` (saatlik),
-`galeri:prune-audit-logs` (pazar 03:10). Çalıştığını doğrulayın: `sudo -u www-data php artisan schedule:list`.
+`galeri:backup-database` (günlük 02:30 UTC), `galeri:prune-audit-logs` (günlük 03:10), `queue:prune-failed` (günlük 03:20). Çalıştığını doğrulayın: `sudo -u www-data php artisan schedule:list`.
 
 ## 11. Yedekleme
 
-Minimum: günlük MySQL dökümü + `storage/app` (yüklenen fotoğraf/belgeler). `/etc/cron.d/galeri-backup`:
-
-```cron
-# DB — kimlik bilgisi ~/.my.cnf'den (chmod 600). Sunucu dışına (S3/rsync) kopyalamayı unutmayın.
-30 2 * * * deploy mysqldump --single-transaction --quick galeri_saas | gzip > /var/backups/galeri/db-$(date +\%F).sql.gz
-45 2 * * * deploy tar -czf /var/backups/galeri/storage-$(date +\%F).tar.gz -C /var/www/galeri/backend/storage app
-0  4 * * * deploy find /var/backups/galeri -type f -mtime +14 -delete
-```
+Yedek, zamanlayıcıdaki **`galeri:backup-database`** komutuyla (günlük 02:30 UTC) alınır: `mysqldump` + `storage/app/public` arşivi,
+14 gün rotasyon, başarısızlıkta log/e-posta. Ek cron satırı gerekmez (§10'daki `schedule:run` yeterli).
+Ön koşul: `sudo apt -y install mysql-client` (mysqldump) ve `.env` içinde `BACKUP_NOTIFY_EMAIL`.
 
 ```bash
-sudo mkdir -p /var/backups/galeri && sudo chown deploy: /var/backups/galeri
+sudo -u www-data php artisan galeri:backup-database      # elle deneme
+ls -lh /var/www/galeri/backend/storage/app/backups
 ```
+
+Yedekleri **sunucu dışına** kopyalayın (rclone/S3/rsync) — bkz. [`OPERATIONS.md`](OPERATIONS.md) §3. Geri yükleme adımları aynı dokümanın §3.4'ündedir.
 
 **Geri yükleme testi yapılmamış yedek, yedek değildir** — checklist'teki "yedek testi" adımını uygulayın.
 
