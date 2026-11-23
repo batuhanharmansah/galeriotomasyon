@@ -82,7 +82,7 @@
 
 <div id="adm-modal-root" class="adm-modal-root hidden" aria-hidden="true">
     <div class="adm-modal-backdrop" id="adm-modal-backdrop" data-adm-action="modal-close" role="presentation"></div>
-    <div class="adm-modal" role="dialog" aria-modal="true" aria-labelledby="adm-modal-title">
+    <div class="adm-modal" role="dialog" aria-modal="true" aria-labelledby="adm-modal-title" tabindex="-1">
         <h2 id="adm-modal-title">Kayıt ücreti</h2>
         <div id="adm-modal-body"></div>
         <div class="adm-modal-foot" id="adm-modal-foot"></div>

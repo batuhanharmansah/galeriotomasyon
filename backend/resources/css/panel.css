@@ -1205,6 +1205,23 @@ table.data td.num {
     padding: var(--space-5);
 }
 
+/* Diyalog programatik odak alır (tabindex=-1); görünür halka gereksiz */
+.modal-dialog:focus {
+    outline: none;
+}
+
+/* 422 alan hataları (panel-crud.js: applyModalFieldErrors) */
+.field-error {
+    margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: #fca5a5; /* koyu zeminde ≥7:1 */
+}
+
+#modal-body [aria-invalid='true'] {
+    border-color: var(--danger);
+}
+
 .modal-dialog--wide {
     max-width: 720px;
 }

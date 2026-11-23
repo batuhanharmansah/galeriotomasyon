@@ -488,6 +488,10 @@ body {
     overflow-y: auto;
 }
 
+.adm-modal:focus {
+    outline: none;
+}
+
 .adm-modal h2 {
     margin: 0 0 1rem;
     font-size: 1.1rem;

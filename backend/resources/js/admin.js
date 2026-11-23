@@ -213,8 +213,7 @@ function admOpenProvisionModal() {
         <button type="button" class="btn-admin-ghost" data-adm-action="modal-close">İptal</button>
         <button type="button" class="btn-admin-primary" style="width:auto" data-adm-action="provision-submit">Oluştur</button>
     `;
-    document.getElementById('adm-modal-root').classList.remove('hidden');
-    document.getElementById('adm-modal-root').setAttribute('aria-hidden', 'false');
+    admShowModal();
 }
 
 async function admSubmitProvision() {
@@ -277,8 +276,7 @@ function admOpenFeeModal(tenantId) {
         <button type="button" class="btn-admin-ghost" data-adm-action="modal-close">İptal</button>
         <button type="button" class="btn-admin-primary" style="width:auto" data-adm-action="fee-submit" data-tenant-id="${tenantId}">Kaydet</button>
     `;
-    document.getElementById('adm-modal-root').classList.remove('hidden');
-    document.getElementById('adm-modal-root').setAttribute('aria-hidden', 'false');
+    admShowModal();
 }
 
 async function admSubmitFee(tenantId) {
@@ -329,8 +327,7 @@ function admOpenSubModal(tenantId, currentStatus) {
         <button type="button" class="btn-admin-ghost" data-adm-action="modal-close">İptal</button>
         <button type="button" class="btn-admin-primary" style="width:auto" data-adm-action="sub-submit" data-tenant-id="${tenantId}">Kaydet</button>
     `;
-    document.getElementById('adm-modal-root').classList.remove('hidden');
-    document.getElementById('adm-modal-root').setAttribute('aria-hidden', 'false');
+    admShowModal();
 }
 
 async function admSubmitSub(tenantId) {
@@ -348,9 +345,83 @@ async function admSubmitSub(tenantId) {
     }
 }
 
+let admModalReturnFocusEl = null;
+const ADM_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])';
+
+function admIsModalOpen() {
+    const root = document.getElementById('adm-modal-root');
+    return !!root && !root.classList.contains('hidden');
+}
+
+function admShowModal() {
+    const root = document.getElementById('adm-modal-root');
+    if (!admIsModalOpen()) {
+        const active = document.activeElement;
+        admModalReturnFocusEl = active && active !== document.body ? active : null;
+    }
+    root.classList.remove('hidden');
+    root.setAttribute('aria-hidden', 'false');
+    const dialog = root.querySelector('.adm-modal');
+    const first = dialog.querySelector('#adm-modal-body input:not([type="hidden"]), #adm-modal-body select, #adm-modal-body textarea');
+    (first || dialog).focus({ preventScroll: true });
+}
+
 function admCloseModal() {
+    const wasOpen = admIsModalOpen();
     document.getElementById('adm-modal-root').classList.add('hidden');
     document.getElementById('adm-modal-root').setAttribute('aria-hidden', 'true');
+    if (wasOpen && admModalReturnFocusEl && document.contains(admModalReturnFocusEl)) {
+        admModalReturnFocusEl.focus({ preventScroll: true });
+    }
+    admModalReturnFocusEl = null;
+}
+
+/** Esc ile kapat + Tab odağını diyalog içinde tut. */
+document.addEventListener('keydown', (e) => {
+    if (!admIsModalOpen()) return;
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        admCloseModal();
+        return;
+    }
+    if (e.key !== 'Tab') return;
+    const dialog = document.querySelector('#adm-modal-root .adm-modal');
+    const els = Array.from(dialog.querySelectorAll(ADM_FOCUSABLE)).filter((el) => el.offsetParent !== null);
+    if (els.length === 0) {
+        e.preventDefault();
+        dialog.focus();
+        return;
+    }
+    const first = els[0];
+    const last = els[els.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+        e.preventDefault();
+        last.focus();
+    } else if (!e.shiftKey && (active === last || !dialog.contains(active))) {
+        e.preventDefault();
+        first.focus();
+    }
+});
+
+/** Gönder düğmesini istek boyunca pasifleştirir (çift tıklama → çift kayıt engeli). */
+async function admRunBusy(btn, fn) {
+    if (btn?.disabled) return;
+    const label = btn ? btn.textContent : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'Kaydediliyor…';
+    }
+    try {
+        await fn();
+    } finally {
+        if (btn && btn.isConnected) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+            btn.textContent = label;
+        }
+    }
 }
 
 function adminTryResumeSession() {
@@ -404,7 +475,7 @@ function handleAdminActionClick(ev) {
             admCloseModal();
             break;
         case 'provision-submit':
-            admSubmitProvision();
+            admRunBusy(el, admSubmitProvision);
             break;
         case 'fee-open':
             if (tenantId != null && !Number.isNaN(tenantId)) {
@@ -418,7 +489,7 @@ function handleAdminActionClick(ev) {
             break;
         case 'fee-submit':
             if (tenantId != null && !Number.isNaN(tenantId)) {
-                admSubmitFee(tenantId);
+                admRunBusy(el, () => admSubmitFee(tenantId));
             }
             break;
         case 'suspend':
@@ -438,7 +509,7 @@ function handleAdminActionClick(ev) {
             break;
         case 'sub-submit':
             if (tenantId != null && !Number.isNaN(tenantId)) {
-                admSubmitSub(tenantId);
+                admRunBusy(el, () => admSubmitSub(tenantId));
             }
             break;
         default:
