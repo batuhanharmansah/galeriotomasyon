@@ -5,7 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 
 class Document extends Model
 {
@@ -35,28 +35,16 @@ class Document extends Model
         return $this->morphTo();
     }
 
+    /**
+     * Belge dosyası herkese açık değildir; 2 saat geçerli imzalı bağlantı döner
+     * (web `<a href>` ve mobil `Linking.openURL` token göndermeden açabilir).
+     */
     public function getUrlAttribute(): ?string
     {
-        if (! $this->path) {
+        if (! $this->path || ! $this->exists) {
             return null;
         }
 
-        $raw = Storage::disk('public')->url($this->path);
-        $request = request();
-        if (! $request) {
-            return $raw;
-        }
-        $host = $request->getSchemeAndHttpHost();
-        if (preg_match('#^https?://#i', (string) $raw)) {
-            $parts = parse_url($raw);
-            $path = ($parts['path'] ?? '/');
-            if (isset($parts['query']) && $parts['query'] !== '') {
-                $path .= '?'.$parts['query'];
-            }
-
-            return $host.$path;
-        }
-
-        return $host.'/'.ltrim((string) $raw, '/');
+        return URL::temporarySignedRoute('documents.file', now()->addHours(2), ['document' => $this->id]);
     }
 }

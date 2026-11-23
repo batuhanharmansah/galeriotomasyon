@@ -82,6 +82,14 @@ function applyNavPermissionVisibility() {
     const ok = hasPerm(el.getAttribute('data-require'));
     el.classList.toggle('hidden', !ok);
   });
+  document.querySelectorAll('.nav-item[data-require-all]').forEach((el) => {
+    const list = (el.getAttribute('data-require-all') || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const ok = list.every((p) => hasPerm(p));
+    el.classList.toggle('hidden', !ok);
+  });
   document.querySelectorAll('.nav-item[data-require-any]').forEach((el) => {
     const list = (el.getAttribute('data-require-any') || '')
       .split(',')

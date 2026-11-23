@@ -654,7 +654,7 @@
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="16" height="10" rx="1"/><path d="M18 11h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-1"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="15.5" cy="17.5" r="2.5"/></svg>
                 Araçlar
             </button>
-            <button type="button" class="nav-item" data-require="vehicle_sales.view" data-page="vehicle_sales" onclick="goPage('vehicle_sales')">
+            <button type="button" class="nav-item" data-require-all="vehicle_sales.view,financials.view" data-page="vehicle_sales" onclick="goPage('vehicle_sales')">
                 <svg class="nav-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h18v4H3z"/><path d="M5 7l2 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l2-12"/><path d="M9 11v6M15 11v6"/></svg>
                 Araç satışları
             </button>

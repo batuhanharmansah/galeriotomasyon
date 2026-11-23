@@ -11,7 +11,11 @@ use Illuminate\Support\Str;
 
 class DocumentStorage
 {
-    public const DISK = 'public';
+    /** Özel disk: dosyalara yalnızca imzalı/yetkili uç noktalardan erişilir (doğrudan /storage URL'si yok). */
+    public const DISK = 'local';
+
+    /** Eski (herkese açık) diskte kalmış belgeler için okuma/silme geri dönüşü. */
+    public const LEGACY_DISK = 'public';
 
     public const MAX_SIZE_BYTES = 15 * 1024 * 1024;
 
@@ -65,9 +69,13 @@ class DocumentStorage
 
     public static function delete(Document $document): void
     {
-        $disk = self::diskInstance();
-        if ($document->path && $disk->exists($document->path)) {
-            $disk->delete($document->path);
+        if ($document->path) {
+            foreach ([self::DISK, self::LEGACY_DISK] as $name) {
+                $disk = Storage::disk($name);
+                if ($disk->exists($document->path)) {
+                    $disk->delete($document->path);
+                }
+            }
         }
         $document->delete();
     }

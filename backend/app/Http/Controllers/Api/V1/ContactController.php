@@ -113,7 +113,9 @@ class ContactController extends Controller
         ]);
 
         $prospectiveBalance = (float) $contact->balance + (float) $data['amount'];
-        if ($contact->wouldExceedBlockedRiskLimit($prospectiveBalance)) {
+        // Yalnızca bakiyeyi ARTIRAN hareketler limite takılır; tahsilat/ödeme (negatif tutar)
+        // limit aşılmış olsa bile her zaman girilebilmelidir.
+        if ((float) $data['amount'] > 0 && $contact->wouldExceedBlockedRiskLimit($prospectiveBalance)) {
             abort(422, 'Bu işlem carinin tanımlı risk limitini aşıyor. İşlem engellendi.');
         }
 

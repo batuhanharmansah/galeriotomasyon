@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\BudgetController;
 use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\DailyCloseController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DocumentFileController;
 use App\Http\Controllers\Api\V1\DigitalWalletController;
 use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\ExchangeRateController;
@@ -44,6 +45,12 @@ use Illuminate\Support\Facades\Route;
 // Uptime izleme (kimlik doğrulamasız, yalnızca ok/fail). Canlılık için ayrıca GET /up.
 Route::get('/health', HealthController::class)->middleware('throttle:health');
 
+// Belge dosyası: yalnızca imzalı (süreli) bağlantıyla; liste yanıtlarındaki `url` bunu üretir.
+Route::get('/v1/documents/{document}/file', DocumentFileController::class)
+    ->whereNumber('document')
+    ->middleware(['signed', 'throttle:public-share'])
+    ->name('documents.file');
+
 Route::get('/public/vehicles/{token}', [PublicVehicleShareController::class, 'showJson'])
     ->where('token', '[A-Za-z0-9]{16,64}')
     ->middleware('throttle:public-share');
@@ -58,6 +65,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         // Hesap yaşam döngüsü (kiracı bağlamı gerektirmez): KVKK dışa aktarma, koşul kabulü, hesap silme.
         Route::get('/me/export', [AccountController::class, 'export'])->middleware('throttle:account-sensitive');
         Route::post('/me/accept-terms', [AccountController::class, 'acceptTerms'])->middleware('throttle:account-sensitive');
+        Route::post('/me/password', [AccountController::class, 'changePassword'])->middleware('throttle:account-sensitive');
         Route::delete('/me', [AccountController::class, 'destroy'])->middleware('throttle:account-sensitive');
         Route::post('/push-tokens', [ExpoPushTokenController::class, 'store'])->middleware('throttle:api-write');
 

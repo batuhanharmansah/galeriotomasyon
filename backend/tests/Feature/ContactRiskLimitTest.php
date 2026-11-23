@@ -128,10 +128,17 @@ class ContactRiskLimitTest extends ApiTestCase
 
     public function test_payment_that_reduces_debt_is_not_blocked_when_contact_is_over_limit(): void
     {
-        $this->markTestIncomplete(
-            'Bilinen sorun: ContactController::storeMovement yalnızca "yeni bakiye > limit" kontrol eder; '.
-            'limit aşılmışken borcu AZALTAN tahsilat da (negatif tutar) 422 ile engellenir. '.
-            'Beklenen: bakiyeyi düşüren hareketler engellenmemeli. Kod düzeltilince bu test etkinleştirilmeli.',
-        );
+        $tenant = $this->createTenant();
+        $owner = $this->createMember($tenant, 'owner');
+        $contact = ContactFactory::new()->forTenant($tenant)->withRiskLimit(1000, 'block')->create(['balance' => 1500]);
+        $this->actingAsMember($owner, $tenant);
+
+        // Limit aşılmış (1500 > 1000): tahsilat 1500 -> 1200 hâlâ limit üstünde ama girilebilmeli.
+        $this->postJson("/api/v1/contacts/{$contact->id}/movements", $this->movementPayload(-300, 'payment'))->assertCreated();
+        $this->assertDatabaseHas('contacts', ['id' => $contact->id, 'balance' => 1200]);
+
+        // Borcu artıran hareket hâlâ engellenmeli.
+        $this->postJson("/api/v1/contacts/{$contact->id}/movements", $this->movementPayload(50))->assertStatus(422);
+        $this->assertDatabaseHas('contacts', ['id' => $contact->id, 'balance' => 1200]);
     }
 }

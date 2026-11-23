@@ -23,6 +23,17 @@ export function exportMyData(token: string): Promise<Record<string, unknown>> {
   return apiFetch<Record<string, unknown>>('/v1/me/export', { token });
 }
 
+export function changeMyPassword(
+  token: string,
+  body: { current_password: string; password: string; password_confirmation: string },
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/v1/me/password', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
 export function deleteMyAccount(
   token: string,
   body: { password: string; confirm_tenant_deletion?: boolean },

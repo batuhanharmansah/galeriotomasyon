@@ -11,7 +11,7 @@ import { FormSheet } from '../components/FormSheet';
 import { LegalLinks } from '../components/LegalLinks';
 import { useAuth } from '../auth/AuthContext';
 import { useResource } from '../hooks/useResource';
-import { exportMyData, fetchOwnedTenantsToDelete } from '../accountApi';
+import { changeMyPassword, exportMyData, fetchOwnedTenantsToDelete } from '../accountApi';
 import { palette, radius, spacing, typography } from '../theme';
 
 /**
@@ -32,6 +32,39 @@ export function AccountScreen() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const mustConfirmTenants = ownedTenants.length > 0;
+
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwOk, setPwOk] = useState<string | null>(null);
+
+  const submitPassword = async () => {
+    if (!token) return;
+    setPwError(null);
+    setPwOk(null);
+    if (!curPw || !newPw) {
+      setPwError('Mevcut ve yeni şifreyi girin.');
+      return;
+    }
+    if (newPw !== newPw2) {
+      setPwError('Yeni şifre ile tekrarı eşleşmiyor.');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      await changeMyPassword(token, { current_password: curPw, password: newPw, password_confirmation: newPw2 });
+      setCurPw('');
+      setNewPw('');
+      setNewPw2('');
+      setPwOk('Şifreniz güncellendi.');
+    } catch (e) {
+      setPwError(e instanceof Error ? e.message : 'Şifre güncellenemedi.');
+    } finally {
+      setPwBusy(false);
+    }
+  };
 
   const doExport = async () => {
     if (!token) return;
@@ -91,6 +124,49 @@ export function AccountScreen() {
         <Text style={styles.sectionTitle}>Yasal metinler</Text>
         <LegalLinks variant="list" />
         <Text style={styles.note}>Metinler taslaktır; yayın öncesi hukuki incelemeden geçirilmelidir.</Text>
+      </Card>
+
+      <Card>
+        <Text style={styles.sectionTitle}>Şifre değiştir</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Mevcut şifre"
+          placeholderTextColor={palette.textSubtle}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="current-password"
+          textContentType="password"
+          value={curPw}
+          onChangeText={setCurPw}
+          accessibilityLabel="Mevcut şifre"
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Yeni şifre (en az 8 karakter)"
+          placeholderTextColor={palette.textSubtle}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          value={newPw}
+          onChangeText={setNewPw}
+          accessibilityLabel="Yeni şifre"
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Yeni şifre (tekrar)"
+          placeholderTextColor={palette.textSubtle}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          value={newPw2}
+          onChangeText={setNewPw2}
+          accessibilityLabel="Yeni şifre tekrar"
+        />
+        <ErrorBanner message={pwError} />
+        {pwOk ? <Text style={styles.okText}>{pwOk}</Text> : null}
+        <PrimaryButton title="Şifreyi güncelle" variant="ghost" onPress={submitPassword} busy={pwBusy} />
       </Card>
 
       <Card>
@@ -162,6 +238,7 @@ export function AccountScreen() {
 const styles = StyleSheet.create({
   sectionTitle: { ...typography.heading, color: palette.textStrong, marginBottom: spacing.sm },
   body: { ...typography.body, color: palette.textMuted, lineHeight: 22, marginBottom: spacing.md },
+  okText: { ...typography.bodyStrong, color: palette.success, marginBottom: spacing.md },
   note: { ...typography.caption, color: palette.textSubtle, marginTop: spacing.md },
   dangerCard: { borderColor: 'rgba(248,113,113,0.35)' },
   warn: {

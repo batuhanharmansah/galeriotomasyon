@@ -10,6 +10,8 @@ final class AuditActionDictionary
             'auth.login' => 'Giriş yapıldı',
             'auth.logout' => 'Çıkış yapıldı',
             'auth.terms_accepted' => 'Kullanım koşulları kabul edildi',
+            'auth.password_changed' => 'Şifre değiştirildi',
+            'auth.password_reset_by_admin' => 'Şifre yönetici tarafından sıfırlandı',
             'account.deleted' => 'Hesap silindi',
             'account.exported' => 'Kişisel veriler dışa aktarıldı',
             'tenant.exported' => 'Galeri verisi dışa aktarıldı',

@@ -93,8 +93,8 @@
     return node;
   }
 
-  function setMsg(node, text, isErr) {
-    var m = node.querySelector('.account-dialog__msg');
+  function setMsg(node, text, isErr, id) {
+    var m = node.querySelector(id ? '#' + id : '.account-dialog__msg');
     if (!m) return;
     if (!text) {
       m.className = 'account-dialog__msg hidden';
@@ -222,6 +222,15 @@
         '<p>Hesabınıza ait kişisel verileri JSON dosyası olarak indirebilirsiniz.</p>' +
         '<button type="button" class="btn btn-ghost btn-sm" id="acct-export">Verilerimi indir</button>' +
         '<div class="account-dialog__msg hidden" role="alert"></div>' +
+        '<h3 class="account-dialog__h3">Şifre değiştir</h3>' +
+        '<div class="login-field"><label for="pw-current">Mevcut şifre</label>' +
+        '<input type="password" id="pw-current" class="login-input" autocomplete="current-password"></div>' +
+        '<div class="login-field"><label for="pw-new">Yeni şifre (en az 8 karakter)</label>' +
+        '<input type="password" id="pw-new" class="login-input" autocomplete="new-password"></div>' +
+        '<div class="login-field"><label for="pw-new2">Yeni şifre (tekrar)</label>' +
+        '<input type="password" id="pw-new2" class="login-input" autocomplete="new-password"></div>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="pw-change">Şifreyi güncelle</button>' +
+        '<div class="account-dialog__msg hidden" id="pw-msg" role="alert"></div>' +
         '<h3 class="account-dialog__h3 account-dialog__h3--danger">Hesabımı sil</h3>' +
         '<p>Hesabınız ve kişisel verileriniz kalıcı olarak silinir. Bu işlem geri alınamaz.</p>' +
         ownerWarn +
@@ -236,6 +245,38 @@
     node.querySelector('#acct-close').addEventListener('click', closeDialog);
     node.querySelector('#acct-export').addEventListener('click', function (e) {
       downloadMyData(node, e.currentTarget);
+    });
+
+    var pwBtn = node.querySelector('#pw-change');
+    pwBtn.addEventListener('click', async function () {
+      var cur = node.querySelector('#pw-current').value;
+      var nw = node.querySelector('#pw-new').value;
+      var nw2 = node.querySelector('#pw-new2').value;
+      if (!cur || !nw) {
+        setMsg(node, 'Mevcut ve yeni şifreyi girin.', true, 'pw-msg');
+        return;
+      }
+      if (nw !== nw2) {
+        setMsg(node, 'Yeni şifre ile tekrarı eşleşmiyor.', true, 'pw-msg');
+        return;
+      }
+      pwBtn.disabled = true;
+      setMsg(node, '', false, 'pw-msg');
+      try {
+        await api('/v1/me/password', {
+          method: 'POST',
+          skipTenant: true,
+          body: JSON.stringify({ current_password: cur, password: nw, password_confirmation: nw2 }),
+        });
+        ['#pw-current', '#pw-new', '#pw-new2'].forEach(function (id) {
+          node.querySelector(id).value = '';
+        });
+        setMsg(node, 'Şifreniz güncellendi.', false, 'pw-msg');
+      } catch (e) {
+        setMsg(node, e.message, true, 'pw-msg');
+      } finally {
+        pwBtn.disabled = false;
+      }
     });
 
     var delBtn = node.querySelector('#acct-delete');
