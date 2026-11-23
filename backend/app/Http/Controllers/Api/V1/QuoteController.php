@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\TenantScoped;
 use App\Models\Quote;
 use App\Services\AuditLogger;
 use App\Support\FinancialVisibility;
@@ -43,7 +44,7 @@ class QuoteController extends Controller
         $canFin = FinancialVisibility::allowed($request);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
+            'contact_id' => ['nullable', 'integer', TenantScoped::exists('contacts')],
             'currency' => ['nullable', 'string', 'max:8'],
             'status' => ['nullable', Rule::in(Quote::STATUSES)],
             'notes' => ['nullable', 'string'],
@@ -88,7 +89,7 @@ class QuoteController extends Controller
         $canFin = FinancialVisibility::allowed($request);
         $data = $request->validate([
             'title' => ['sometimes', 'string', 'max:255'],
-            'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
+            'contact_id' => ['nullable', 'integer', TenantScoped::exists('contacts')],
             'status' => ['sometimes', Rule::in(Quote::STATUSES)],
             'notes' => ['nullable', 'string'],
             'items' => ['sometimes', 'array', 'min:1'],

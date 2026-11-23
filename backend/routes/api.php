@@ -43,16 +43,16 @@ Route::get('/public/vehicles/{token}', [PublicVehicleShareController::class, 'sh
     ->where('token', '[A-Za-z0-9]{16,64}')
     ->middleware('throttle:public-share');
 
-Route::prefix('v1')->group(function (): void {
+Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
     Route::post('/login', LoginController::class)->middleware('throttle:login');
-    Route::post('/webhooks/payment', PaymentWebhookController::class);
+    Route::post('/webhooks/payment', PaymentWebhookController::class)->middleware('throttle:api-write');
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/logout', LogoutController::class);
         Route::get('/me', [ProfileController::class, 'show']);
-        Route::post('/push-tokens', [ExpoPushTokenController::class, 'store']);
+        Route::post('/push-tokens', [ExpoPushTokenController::class, 'store'])->middleware('throttle:api-write');
 
-        Route::middleware('tenant')->group(function (): void {
+        Route::middleware(['tenant', 'throttle:api-write'])->group(function (): void {
             Route::get('/permissions', PermissionsController::class);
             Route::get('/dashboard', DashboardController::class)->middleware('permission:dashboard.view');
             Route::get('/search', SearchController::class)->middleware('permission:dashboard.view');
@@ -110,11 +110,11 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/vehicles/{vehicle}', [VehicleController::class, 'update'])->middleware('permission:vehicles.manage');
             Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy'])->middleware('permission:vehicles.manage');
             Route::get('/vehicles/{vehicle}/photos', [VehiclePhotoController::class, 'index'])->middleware('permission:vehicles.view');
-            Route::post('/vehicles/{vehicle}/photos', [VehiclePhotoController::class, 'store'])->middleware('permission:vehicles.manage');
+            Route::post('/vehicles/{vehicle}/photos', [VehiclePhotoController::class, 'store'])->middleware(['permission:vehicles.manage', 'throttle:uploads']);
             Route::delete('/vehicles/{vehicle}/photos/{photo}', [VehiclePhotoController::class, 'destroy'])->middleware('permission:vehicles.manage');
 
             Route::get('/vehicles/{vehicle}/documents', [VehicleDocumentController::class, 'index'])->middleware('permission:vehicles.view');
-            Route::post('/vehicles/{vehicle}/documents', [VehicleDocumentController::class, 'store'])->middleware('permission:vehicles.manage');
+            Route::post('/vehicles/{vehicle}/documents', [VehicleDocumentController::class, 'store'])->middleware(['permission:vehicles.manage', 'throttle:uploads']);
             Route::delete('/vehicles/{vehicle}/documents/{document}', [VehicleDocumentController::class, 'destroy'])->middleware('permission:vehicles.manage');
 
             Route::get('/vehicles/{vehicle}/maintenance', [VehicleMaintenanceController::class, 'index'])->middleware('permission:vehicles.view');
@@ -147,7 +147,7 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/instruments/{negotiable_instrument}', [NegotiableInstrumentController::class, 'update'])->middleware('permission:instruments.manage');
             Route::delete('/instruments/{negotiable_instrument}', [NegotiableInstrumentController::class, 'destroy'])->middleware('permission:instruments.manage');
             Route::get('/instruments/{negotiable_instrument}/documents', [InstrumentDocumentController::class, 'index'])->middleware('permission:instruments.view');
-            Route::post('/instruments/{negotiable_instrument}/documents', [InstrumentDocumentController::class, 'store'])->middleware('permission:instruments.manage');
+            Route::post('/instruments/{negotiable_instrument}/documents', [InstrumentDocumentController::class, 'store'])->middleware(['permission:instruments.manage', 'throttle:uploads']);
             Route::delete('/instruments/{negotiable_instrument}/documents/{document}', [InstrumentDocumentController::class, 'destroy'])->middleware('permission:instruments.manage');
 
             Route::get('/loans', [LoanController::class, 'index'])->middleware('permission:loans.view');

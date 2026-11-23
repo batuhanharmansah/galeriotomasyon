@@ -7,33 +7,77 @@ use App\Support\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
         //
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
+        if (app()->environment('production') && config('app.debug') === true) {
+            Log::warning('Güvenlik: Production ortamında APP_DEBUG=true. Mutlaka false yapın.');
+        }
+
         RateLimiter::for('login', function (Request $request) {
             $email = (string) $request->input('email', '');
 
-            return Limit::perMinute(8)->by(strtolower($email).'|'.$request->ip());
+            return Limit::perMinute(8)->by(strtolower($email).'|'.$request->ip())
+                ->response(function () {
+                    return response()->json([
+                        'message' => 'Çok fazla giriş denemesi. Lütfen bir dakika sonra tekrar deneyin.',
+                    ], 429);
+                });
         });
 
         RateLimiter::for('public-share', function (Request $request) {
             return Limit::perMinute(120)->by($request->ip());
+        });
+
+        // Genel API: kullanıcı veya IP başına dakikada 120 istek
+        RateLimiter::for('api', function (Request $request) {
+            $key = $request->user()?->id ?: $request->ip();
+
+            return Limit::perMinute(120)->by((string) $key)
+                ->response(function () {
+                    return response()->json([
+                        'message' => 'İstek limiti aşıldı. Lütfen kısa süre sonra tekrar deneyin.',
+                    ], 429);
+                });
+        });
+
+        // Yazma uçları (POST/PUT/PATCH/DELETE) için daha sıkı; GET'ler Limit::none
+        RateLimiter::for('api-write', function (Request $request) {
+            if (! in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+                return Limit::none();
+            }
+
+            $key = $request->user()?->id ?: $request->ip();
+
+            return Limit::perMinute(60)->by('write:'.(string) $key)
+                ->response(function () {
+                    return response()->json([
+                        'message' => 'Yazma isteği limiti aşıldı. Lütfen kısa süre sonra tekrar deneyin.',
+                    ], 429);
+                });
+        });
+
+        // Fotoğraf / belge yükleme
+        RateLimiter::for('uploads', function (Request $request) {
+            $key = $request->user()?->id ?: $request->ip();
+
+            return Limit::perMinute(20)->by('upload:'.(string) $key)
+                ->response(function () {
+                    return response()->json([
+                        'message' => 'Dosya yükleme limiti aşıldı. Lütfen bir dakika bekleyin.',
+                    ], 429);
+                });
         });
 
         Gate::before(function ($user, ?string $ability = null) {

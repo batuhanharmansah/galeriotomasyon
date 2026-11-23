@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\TenantScoped;
 use App\Models\Vehicle;
 use App\Models\VehicleMaintenance;
 use App\Services\AuditLogger;
@@ -116,7 +117,7 @@ class VehicleMaintenanceController extends Controller
             'maintenance_type' => ['nullable', 'string', 'in:'.implode(',', self::MAINTENANCE_TYPES)],
             'description' => ['nullable', 'string'],
             'cost' => $canFin ? ['nullable', 'numeric', 'min:0'] : ['prohibited'],
-            'treasury_account_id' => $canFin ? ['nullable', 'integer', 'exists:treasury_accounts,id'] : ['prohibited'],
+            'treasury_account_id' => $canFin ? ['nullable', 'integer', TenantScoped::exists('treasury_accounts')] : ['prohibited'],
             'invoice_no' => ['nullable', 'string', 'max:128'],
             'next_service_due_at' => ['nullable', 'date'],
             'next_service_due_km' => ['nullable', 'integer', 'min:0'],

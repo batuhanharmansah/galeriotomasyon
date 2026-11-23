@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\TenantScoped;
 use App\Models\RecurringTransaction;
 use App\Services\AuditLogger;
 use App\Services\RecurringTransactionRunner;
@@ -27,7 +28,7 @@ class RecurringTransactionController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'treasury_account_id' => ['required', 'integer', 'exists:treasury_accounts,id'],
+            'treasury_account_id' => ['required', 'integer', TenantScoped::exists('treasury_accounts')],
             'name' => ['required', 'string', 'max:255'],
             'direction' => ['required', Rule::in(['in', 'out'])],
             'amount' => ['required', 'numeric', 'min:0.01'],

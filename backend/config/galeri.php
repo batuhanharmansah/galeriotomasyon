@@ -45,4 +45,13 @@ return [
     */
     'standard_plan_price_monthly' => (float) env('STANDARD_PLAN_PRICE_MONTHLY', 1000),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Ödeme webhook imza sırrı
+    |--------------------------------------------------------------------------
+    | Boşsa PaymentWebhookController fail-closed (503). HMAC-SHA256 ile
+    | X-Payment-Signature doğrulanır. Gerçek sağlayıcı entegrasyonu bekleniyor.
+    */
+    'payment_webhook_secret' => (string) env('PAYMENT_WEBHOOK_SECRET', ''),
+
 ];

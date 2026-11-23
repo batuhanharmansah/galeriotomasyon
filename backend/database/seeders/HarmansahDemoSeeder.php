@@ -51,6 +51,13 @@ class HarmansahDemoSeeder extends Seeder
 
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new \RuntimeException(
+                'HarmansahDemoSeeder production ortamında çalıştırılamaz. '.
+                'SEED_HARMANSAH_DEMO yalnızca local/staging için kullanılmalıdır.',
+            );
+        }
+
         RbacBootstrapper::syncGlobalPermissions();
 
         $tenant = $this->ensureTenant();

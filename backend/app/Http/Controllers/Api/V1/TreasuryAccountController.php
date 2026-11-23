@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\TenantScoped;
 use App\Models\TreasuryAccount;
 use App\Models\TreasuryMovement;
 use App\Models\TreasuryTransfer;
@@ -109,8 +110,8 @@ class TreasuryAccountController extends Controller
     public function transfer(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'from_account_id' => ['required', 'exists:treasury_accounts,id'],
-            'to_account_id' => ['required', 'exists:treasury_accounts,id', 'different:from_account_id'],
+            'from_account_id' => ['required', TenantScoped::exists('treasury_accounts')],
+            'to_account_id' => ['required', TenantScoped::exists('treasury_accounts'), 'different:from_account_id'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'occurred_at' => ['required', 'date'],
             'note' => ['nullable', 'string'],

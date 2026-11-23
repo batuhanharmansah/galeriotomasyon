@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\TenantScoped;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\TreasuryAccount;
@@ -79,10 +80,10 @@ class ExpenseController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'vehicle_id' => ['nullable', 'exists:vehicles,id'],
-            'expense_category_id' => ['nullable', 'exists:expense_categories,id'],
-            'treasury_account_id' => ['nullable', 'exists:treasury_accounts,id'],
-            'contact_id' => ['nullable', 'exists:contacts,id'],
+            'vehicle_id' => ['nullable', TenantScoped::exists('vehicles')],
+            'expense_category_id' => ['nullable', TenantScoped::exists('expense_categories')],
+            'treasury_account_id' => ['nullable', TenantScoped::exists('treasury_accounts')],
+            'contact_id' => ['nullable', TenantScoped::exists('contacts')],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'occurred_at' => ['required', 'date'],
             'description' => ['nullable', 'string'],
@@ -105,10 +106,10 @@ class ExpenseController extends Controller
     public function update(Request $request, Expense $expense): JsonResponse
     {
         $data = $request->validate([
-            'vehicle_id' => ['nullable', 'exists:vehicles,id'],
-            'expense_category_id' => ['nullable', 'exists:expense_categories,id'],
-            'treasury_account_id' => ['nullable', 'exists:treasury_accounts,id'],
-            'contact_id' => ['nullable', 'exists:contacts,id'],
+            'vehicle_id' => ['nullable', TenantScoped::exists('vehicles')],
+            'expense_category_id' => ['nullable', TenantScoped::exists('expense_categories')],
+            'treasury_account_id' => ['nullable', TenantScoped::exists('treasury_accounts')],
+            'contact_id' => ['nullable', TenantScoped::exists('contacts')],
             'amount' => ['sometimes', 'numeric', 'min:0.01'],
             'occurred_at' => ['sometimes', 'date'],
             'description' => ['nullable', 'string'],

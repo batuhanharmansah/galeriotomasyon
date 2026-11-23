@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\TenantScoped;
 use App\Models\Vehicle;
 use App\Models\VehicleSale;
 use App\Services\AuditLogger;
@@ -56,9 +57,9 @@ class VehicleSaleController extends Controller
         abort_unless(FinancialVisibility::allowed($request), 403, 'Satış fiyatı girmek için finansal yetki gerekir.');
 
         $data = $request->validate([
-            'vehicle_id' => ['required', 'integer', 'exists:vehicles,id'],
-            'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
-            'treasury_account_id' => ['nullable', 'integer', 'exists:treasury_accounts,id'],
+            'vehicle_id' => ['required', 'integer', TenantScoped::exists('vehicles')],
+            'contact_id' => ['nullable', 'integer', TenantScoped::exists('contacts')],
+            'treasury_account_id' => ['nullable', 'integer', TenantScoped::exists('treasury_accounts')],
             'sale_price' => ['required', 'numeric', 'min:0.01'],
             'sale_invoice_no' => ['nullable', 'string', 'max:128'],
             'sold_at' => ['required', 'date'],
