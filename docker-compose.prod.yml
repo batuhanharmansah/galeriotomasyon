@@ -1,0 +1,140 @@
+# =============================================================================
+# GaleriERP — production compose (app, nginx, mysql, queue worker, scheduler)
+#
+# Kullanım (repo kökünden):
+#   cp backend/.env.production.example backend/.env.production   # değerleri doldurun
+#   docker compose --env-file backend/.env.production -f docker-compose.prod.yml up -d --build
+#   ./deploy/deploy.sh --docker                                  # migrate + rbac + queue restart
+#
+# Notlar
+#   * `--env-file` yalnızca compose değişken interpolasyonu içindir (DB_*, vb.);
+#     konteynerlere `env_file` ile ayrıca verilir. .env.production git'e GİRMEZ.
+#   * Parolalarda `$` karakteri kullanmayın (compose interpolasyonu ile çakışır).
+#   * DB_USERNAME `root` olamaz (MySQL imajı kuralı). DB_ROOT_PASSWORD docker'a özgüdür.
+#   * TLS sertifikaları host'ta /etc/letsencrypt altında beklenir (docs/DEPLOY_VPS.md §Let's Encrypt).
+# =============================================================================
+
+name: galeri
+
+x-app-common: &app-common
+  build:
+    context: ./backend
+    target: app
+  image: galeri/app:${GALERI_IMAGE_TAG:-latest}
+  env_file:
+    - ./backend/.env.production
+  environment:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    DB_CONNECTION: mysql
+    DB_HOST: mysql
+    DB_PORT: "3306"
+  restart: unless-stopped
+  depends_on:
+    mysql:
+      condition: service_healthy
+  volumes:
+    - app_storage:/var/www/html/storage
+  networks:
+    - galeri
+
+services:
+  # --- php-fpm -----------------------------------------------------------------
+  app:
+    <<: *app-common
+    command: ["php-fpm"]
+    healthcheck:
+      # fpm master sürecinin ayakta olduğunu doğrular ([m] kalıbı pgrep'in kendini eşlemesini önler).
+      test: ["CMD-SHELL", "pgrep -f 'php-fpm: [m]aster process' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # --- nginx (TLS sonlandırma + statik dosyalar) -------------------------------
+  nginx:
+    build:
+      context: ./backend
+      target: web
+    image: galeri/web:${GALERI_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - app_storage:/var/www/html/storage:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - galeri
+
+  # --- MySQL -------------------------------------------------------------------
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:?DB_DATABASE gerekli}
+      MYSQL_USER: ${DB_USERNAME:?DB_USERNAME gerekli}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD gerekli}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD gerekli}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # Port yayınlanmaz: yalnızca iç ağdan erişilir.
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - galeri
+
+  # --- Queue worker (QUEUE_CONNECTION=database) --------------------------------
+  # retry_after (DB_QUEUE_RETRY_AFTER, varsayılan 90) > --timeout olmalı.
+  queue:
+    <<: *app-common
+    user: www-data
+    command:
+      - php
+      - artisan
+      - queue:work
+      - --sleep=3
+      - --tries=3
+      - --timeout=60
+      - --max-time=3600
+    stop_grace_period: 70s
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f '[a]rtisan queue:work' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # --- Scheduler (cron yerine; * * * * * schedule:run eşdeğeri) ---------------
+  scheduler:
+    <<: *app-common
+    user: www-data
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f '[a]rtisan schedule:work' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  mysql_data:
+  app_storage:
+
+networks:
+  galeri:
+    driver: bridge

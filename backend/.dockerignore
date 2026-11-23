@@ -1,0 +1,38 @@
+# Sırlar — imaja ASLA girmez
+.env
+.env.*
+!.env.example
+!.env.production.example
+auth.json
+
+# Bağımlılıklar imaj içinde kurulur
+vendor
+node_modules
+
+# Yerel/çalışma zamanı çıktıları
+.git
+.gitignore
+.gitattributes
+.editorconfig
+.DS_Store
+.phpunit.cache
+.phpunit.result.cache
+.idea
+.vscode
+.cursor
+public/hot
+public/storage
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/app/public/*
+storage/app/private/*
+storage/*.key
+storage/pail
+bootstrap/cache/*.php
+database/*.sqlite
+
+# Test dosyaları üretim imajında gerekmez
+tests
+phpunit.xml
