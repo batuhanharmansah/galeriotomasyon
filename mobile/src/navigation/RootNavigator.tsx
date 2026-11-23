@@ -4,6 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
 import { AuthScreen } from '../screens/AuthScreen';
+import { TermsGateScreen } from '../screens/TermsGateScreen';
+import { ConnectionErrorScreen } from '../screens/ConnectionErrorScreen';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { DayCloseScreen } from '../screens/DayCloseScreen';
 import { GradientBackground } from '../components/GradientBackground';
@@ -78,8 +80,12 @@ function SplashView() {
 }
 
 export function RootNavigator() {
-  const { ready, token, tenantId } = useAuth();
+  const { ready, token, tenantId, terms, bootError } = useAuth();
   if (!ready) return <SplashView />;
+  // Açılışta oturum ağ/sunucu hatası yüzünden doğrulanamadı: oturumu koru, tekrar dene sun.
+  if (bootError && !token) return <ConnectionErrorScreen />;
+  // İlk giriş (veya güncellenen koşullar): kabul edilmeden ana uygulamaya geçilmez.
+  if (token && tenantId && terms?.requires_acceptance) return <TermsGateScreen />;
   return (
     <NavigationContainer theme={navTheme}>
       {token && tenantId ? <MainTabs /> : <AuthScreen />}

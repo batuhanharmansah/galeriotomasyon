@@ -13,12 +13,24 @@
       "resizeMode": "contain",
       "backgroundColor": "#0b1020"
     },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "enabled": true,
+      "url": "https://u.expo.dev/6ee66cb9-f9e8-4e7f-aac5-280c0663e6ff",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.galeriotomasyon.mobile",
       "buildNumber": "1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "Araç ve evrak fotoğrafı çekmek için kameranıza erişim izni gerekiyor.",
+        "NSPhotoLibraryUsageDescription": "Araç fotoğrafı ve belge eklemek için fotoğraf kütüphanenize erişim izni gerekiyor.",
+        "NSPhotoLibraryAddUsageDescription": "Çektiğiniz fotoğrafları kaydedebilmek için fotoğraf kütüphanenize yazma izni gerekiyor.",
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true,
           "NSAllowsLocalNetworking": true
@@ -34,7 +46,11 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -54,7 +70,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Araç fotoğrafı eklemek için galerinize erişim izni gerekiyor."
+          "photosPermission": "Araç fotoğrafı ve belge eklemek için fotoğraf kütüphanenize erişim izni gerekiyor.",
+          "cameraPermission": "Araç ve evrak fotoğrafı çekmek için kameranıza erişim izni gerekiyor.",
+          "microphonePermission": false
         }
       ]
     ]

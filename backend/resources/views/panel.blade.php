@@ -12,6 +12,28 @@
     <title>Galeri Yönetim</title>
     @vite(['resources/css/panel.css'])
     <style>
+        /* Hesap / KVKK (public/js/panel-account.js) — panel.css token'larını kullanır */
+        .login-legal { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin: var(--space-3) 0 0; font-size: 0.75rem; }
+        .login-legal a { color: var(--muted); text-decoration: underline; }
+        .login-legal a:hover, .login-legal a:focus-visible { color: var(--text); outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+        body.account-dialog-open { overflow: hidden; }
+        .account-dialog { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: var(--space-4); }
+        .account-dialog__backdrop { position: absolute; inset: 0; background: rgba(5, 8, 20, 0.78); }
+        .account-dialog__card { position: relative; width: min(560px, 100%); max-height: 92vh; overflow: auto; background: var(--page-bg-mid); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-6); box-shadow: var(--shadow-lg); outline: none; }
+        .account-dialog__title { margin: 0 0 var(--space-3); font-size: 1.25rem; }
+        .account-dialog__h3 { margin: var(--space-6) 0 var(--space-2); font-size: 1rem; color: var(--primary-glow); }
+        .account-dialog__h3--danger { color: var(--danger); }
+        .account-dialog__muted { color: var(--muted); font-size: 0.85rem; margin: 0 0 var(--space-3); }
+        .account-dialog__links { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0; }
+        .account-dialog__links a { color: var(--primary-glow); text-decoration: underline; }
+        .account-dialog__links a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+        .account-dialog__check { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-3) 0; font-size: 0.9rem; cursor: pointer; }
+        .account-dialog__warn { background: var(--warning-muted); border: 1px solid var(--warning); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin: var(--space-3) 0; font-size: 0.9rem; }
+        .account-dialog__warn ul { margin: var(--space-2) 0; padding-left: 1.25rem; }
+        .account-dialog__actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-4); }
+        .account-dialog__msg { margin: var(--space-3) 0; }
+    </style>
+    <style>
         .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-3); margin-top: var(--space-2); }
         .photo-grid--preview { margin-top: var(--space-3); }
         .photo-thumb { position: relative; margin: 0; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border); background: var(--surface-raise); }
@@ -81,7 +103,7 @@
         }
         .share-pill--active {
             background: var(--success-muted);
-            color: #166534;
+            color: var(--success); /* koyu zeminde AA (#166534 ≈1.8:1 idi) */
             border: 1px solid #86efac;
         }
         .share-pill-dot {
@@ -286,7 +308,7 @@
             color: var(--text);
         }
         .condition-stat--ok .cs-value { color: var(--success, #16a34a); }
-        .condition-stat--warn .cs-value { color: #b45309; }
+        .condition-stat--warn .cs-value { color: var(--warning, #f59e0b); }
         .condition-stat--danger .cs-value { color: var(--danger, #dc2626); }
 
         .body-panel-grid {
@@ -330,11 +352,11 @@
             font-weight: 600;
             white-space: nowrap;
         }
-        .bp-chip--original { background: rgba(22,163,74,0.15); color: #16a34a; }
+        .bp-chip--original { background: rgba(22,163,74,0.15); color: var(--success, #22d3a5); }
         .bp-chip--painted { background: #fef3c7; color: #b45309; }
         .bp-chip--local_paint { background: #fde68a; color: #92400e; }
-        .bp-chip--replaced { background: rgba(220,38,38,0.15); color: #dc2626; }
-        .bp-chip--damaged { background: rgba(220,38,38,0.2); color: #991b1b; }
+        .bp-chip--replaced { background: rgba(220,38,38,0.15); color: var(--danger, #f87171); }
+        .bp-chip--damaged { background: rgba(220,38,38,0.2); color: #fca5a5; }
 
         /* Bakım geçmişi kartları */
         .maintenance-list {
@@ -594,6 +616,12 @@
                         <button type="submit" class="btn btn-primary login-submit">Giriş yap</button>
                     </form>
                     <p class="login-footnote login-footnote--in-card">Şifrenizi paylaşmayın. Erişim için yöneticinize danışın.</p>
+                    <nav class="login-legal" aria-label="Hukuki metinler">
+                        <a href="{{ url('/gizlilik') }}" target="_blank" rel="noopener">Gizlilik</a>
+                        <a href="{{ url('/kvkk') }}" target="_blank" rel="noopener">KVKK Aydınlatma</a>
+                        <a href="{{ url('/kullanim-kosullari') }}" target="_blank" rel="noopener">Kullanım Koşulları</a>
+                        <a href="{{ url('/cerez') }}" target="_blank" rel="noopener">Çerezler</a>
+                    </nav>
                 </div>
             </div>
         </div>
@@ -739,6 +767,7 @@
                     <span class="dot" aria-hidden="true"></span>
                     <span id="user-name">—</span>
                 </div>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="openAccountDialog()">Hesabım</button>
                 <button type="button" class="btn btn-ghost btn-sm" onclick="doLogout()">Çıkış</button>
             </div>
         </header>
@@ -1657,8 +1686,8 @@
 </div>
 
 <div id="modal-root" class="modal-root hidden" aria-hidden="true">
-    <div class="modal-backdrop" onclick="closeModal()" aria-hidden="true"></div>
-    <div class="modal-dialog" id="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title" onclick="event.stopPropagation()">
+    <div class="modal-backdrop" onclick="requestCloseModal()" aria-hidden="true"></div>
+    <div class="modal-dialog" id="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" onclick="event.stopPropagation()">
         <h2 id="modal-title"></h2>
         <div id="modal-body"></div>
         <div id="modal-foot"></div>
@@ -1666,5 +1695,6 @@
 </div>
 
 <script src="{{ asset('js/panel-crud.js') }}"></script>
+<script src="{{ asset('js/panel-account.js') }}"></script>
 </body>
 </html>

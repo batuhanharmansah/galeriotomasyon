@@ -28,6 +28,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_super_admin' => 'boolean',
+            'terms_accepted_at' => 'datetime',
         ];
     }
 
@@ -39,5 +40,23 @@ class User extends Authenticatable
     public function expoPushTokens(): HasMany
     {
         return $this->hasMany(ExpoPushToken::class);
+    }
+
+    /**
+     * Kullanıcının güncel Kullanım Koşulları sürümünü kabul edip etmediği.
+     * Süper yönetici de dahil herkes için geçerlidir.
+     *
+     * @return array{current_version: string, accepted_version: ?string, accepted_at: ?string, requires_acceptance: bool}
+     */
+    public function termsStatus(): array
+    {
+        $current = (string) config('galeri.terms_version');
+
+        return [
+            'current_version' => $current,
+            'accepted_version' => $this->terms_version,
+            'accepted_at' => $this->terms_accepted_at?->toIso8601String(),
+            'requires_acceptance' => $this->terms_accepted_at === null || $this->terms_version !== $current,
+        ];
     }
 }

@@ -8,6 +8,10 @@
       "developmentClient": true,
       "distribution": "internal",
       "channel": "development",
+      "environment": "development",
+      "env": {
+        "APP_ENV": "development"
+      },
       "ios": {
         "simulator": true,
         "resourceClass": "m-medium"
@@ -19,6 +23,12 @@
     "preview": {
       "distribution": "internal",
       "channel": "preview",
+      "environment": "preview",
+      "env": {
+        "APP_ENV": "preview",
+        "EXPO_PUBLIC_APP_ENV": "preview",
+        "EXPO_PUBLIC_API_URL": "https://REPLACE_WITH_STAGING_API_DOMAIN"
+      },
       "ios": {
         "simulator": false,
         "resourceClass": "m-medium"
@@ -28,8 +38,7 @@
       }
     },
     "preview-simulator": {
-      "distribution": "internal",
-      "channel": "preview",
+      "extends": "preview",
       "ios": {
         "simulator": true,
         "resourceClass": "m-medium"
@@ -37,9 +46,18 @@
     },
     "production": {
       "channel": "production",
+      "environment": "production",
       "autoIncrement": true,
+      "env": {
+        "APP_ENV": "production",
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_API_URL": "https://REPLACE_WITH_PRODUCTION_API_DOMAIN"
+      },
       "ios": {
         "resourceClass": "m-medium"
+      },
+      "android": {
+        "buildType": "app-bundle"
       }
     }
   },
@@ -49,6 +67,11 @@
         "appleId": "REPLACE_WITH_APPLE_ID_EMAIL",
         "ascAppId": "REPLACE_WITH_APP_STORE_CONNECT_APP_ID",
         "appleTeamId": "REPLACE_WITH_APPLE_TEAM_ID"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./secrets/google-play-service-account.json",
+        "track": "internal",
+        "releaseStatus": "draft"
       }
     }
   }

@@ -7,3 +7,6 @@ Thumbs.db
 
 # İş belgeleri (kod deposunun parçası değil)
 *.pdf
+
+# Mağaza gönderim sırları (Play servis hesabı vb.)
+mobile/secrets/

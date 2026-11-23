@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\V1\AccountController;
 use App\Http\Controllers\Api\V1\Admin\TenantAdminController;
 use App\Http\Controllers\Api\V1\AnalyticsController;
 use App\Http\Controllers\Api\V1\AuditLogController;
@@ -39,6 +41,9 @@ use App\Http\Controllers\PublicVehicleShareController;
 use App\Http\Controllers\Api\V1\Webhooks\PaymentWebhookController;
 use Illuminate\Support\Facades\Route;
 
+// Uptime izleme (kimlik doğrulamasız, yalnızca ok/fail). Canlılık için ayrıca GET /up.
+Route::get('/health', HealthController::class)->middleware('throttle:health');
+
 Route::get('/public/vehicles/{token}', [PublicVehicleShareController::class, 'showJson'])
     ->where('token', '[A-Za-z0-9]{16,64}')
     ->middleware('throttle:public-share');
@@ -50,6 +55,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/logout', LogoutController::class);
         Route::get('/me', [ProfileController::class, 'show']);
+        // Hesap yaşam döngüsü (kiracı bağlamı gerektirmez): KVKK dışa aktarma, koşul kabulü, hesap silme.
+        Route::get('/me/export', [AccountController::class, 'export'])->middleware('throttle:account-sensitive');
+        Route::post('/me/accept-terms', [AccountController::class, 'acceptTerms'])->middleware('throttle:account-sensitive');
+        Route::delete('/me', [AccountController::class, 'destroy'])->middleware('throttle:account-sensitive');
         Route::post('/push-tokens', [ExpoPushTokenController::class, 'store'])->middleware('throttle:api-write');
 
         Route::middleware(['tenant', 'throttle:api-write'])->group(function (): void {

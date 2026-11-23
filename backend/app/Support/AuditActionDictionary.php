@@ -9,6 +9,10 @@ final class AuditActionDictionary
         return match ($action) {
             'auth.login' => 'Giriş yapıldı',
             'auth.logout' => 'Çıkış yapıldı',
+            'auth.terms_accepted' => 'Kullanım koşulları kabul edildi',
+            'account.deleted' => 'Hesap silindi',
+            'account.exported' => 'Kişisel veriler dışa aktarıldı',
+            'tenant.exported' => 'Galeri verisi dışa aktarıldı',
             'vehicle.created' => 'Araç eklendi',
             'vehicle.updated' => 'Araç güncellendi',
             'vehicle.deleted' => 'Araç silindi',

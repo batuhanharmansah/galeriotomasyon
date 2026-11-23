@@ -6,10 +6,15 @@ import {
   fetchPermissions,
   loginRequest,
   logoutRequest,
+  setUnauthorizedHandler,
   type AuthResponse,
   type Tenant,
+  type TermsStatus,
   type User,
 } from '../api';
+import { acceptTerms as acceptTermsRequest, deleteMyAccount } from '../accountApi';
+import { ApiError, SESSION_EXPIRED_MESSAGE } from '../errors';
+import { setSentryUser } from '../observability/sentry';
 import { getTenantId, getToken, saveTenantId, saveToken } from '../storage';
 
 type AuthState = {
@@ -19,10 +24,17 @@ type AuthState = {
   tenants: Tenant[];
   tenantId: number | null;
   permissions: Set<string>;
+  /** Kullanım koşulları kabul durumu (null: henüz bilinmiyor / oturum yok). */
+  terms: TermsStatus | null;
   error: string | null;
+  /** Açılışta oturum doğrulanamadıysa (ağ/sunucu) mesaj; token saklı kalır, "Tekrar dene" ile yeniden denenir. */
+  bootError: string | null;
   busy: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  retryBoot: () => Promise<void>;
+  acceptTerms: () => Promise<void>;
+  deleteAccount: (password: string, confirmTenantDeletion: boolean) => Promise<void>;
   selectTenant: (id: number) => Promise<void>;
   refreshProfile: () => Promise<void>;
   hasPermission: (perm: string) => boolean;
@@ -39,8 +51,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [tenantId, setTenantId] = useState<number | null>(null);
   const [permissions, setPermissions] = useState<Set<string>>(new Set());
+  const [terms, setTerms] = useState<TermsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  /** Yerel oturumu sunucuya istek atmadan temizler (401 / hesap silme sonrası). */
+  const clearSession = useCallback(async (notice: string | null = null) => {
+    await saveToken(null);
+    await saveTenantId(null);
+    setSentryUser(null);
+    setToken(null);
+    setUser(null);
+    setTenants([]);
+    setTenantId(null);
+    setPermissions(new Set());
+    setTerms(null);
+    setBootError(null);
+    setError(notice);
+  }, []);
 
   const registerPush = useCallback(async (authToken: string, tid: number | null) => {
     try {
@@ -82,7 +111,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await fetchMe(t);
       setToken(t);
       setUser(me.user);
+      setSentryUser(me.user.id);
       setTenants(me.tenants ?? []);
+      setTerms(me.terms ?? null);
+      setBootError(null);
       const chosen = tid && me.tenants?.some((x) => x.id === tid) ? tid : (me.tenants?.[0]?.id ?? null);
       setTenantId(chosen);
       if (chosen !== tid) {
@@ -91,13 +123,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (chosen) {
         await loadPermissions(t, chosen);
       }
-    } catch {
-      await saveToken(null);
-      await saveTenantId(null);
+    } catch (e) {
+      if (e instanceof ApiError && e.retryable) {
+        // Geçici ağ/sunucu sorunu: oturumu SİLME; kullanıcıya tekrar dene seçeneği sun.
+        setBootError(e.message);
+      } else {
+        await saveToken(null);
+        await saveTenantId(null);
+      }
     } finally {
       setReady(true);
     }
   }, [loadPermissions]);
+
+  const retryBoot = useCallback(async () => {
+    setReady(false);
+    await hydrate();
+  }, [hydrate]);
 
   useEffect(() => {
     void hydrate();
@@ -108,7 +150,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await saveToken(res.token);
       setToken(res.token);
       setUser(res.user);
+      setSentryUser(res.user.id);
       setTenants(res.tenants ?? []);
+      setTerms(res.terms ?? null);
+      setBootError(null);
       const first = res.tenants?.[0]?.id ?? null;
       if (first) {
         await saveTenantId(first);
@@ -148,15 +193,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
-    await saveToken(null);
-    await saveTenantId(null);
-    setToken(null);
-    setUser(null);
-    setTenants([]);
-    setTenantId(null);
-    setPermissions(new Set());
-    setError(null);
-  }, [token]);
+    await clearSession(null);
+  }, [token, clearSession]);
+
+  const acceptTerms = useCallback(async () => {
+    if (!token || !terms) return;
+    const res = await acceptTermsRequest(token, terms.current_version);
+    setTerms(res.terms);
+  }, [token, terms]);
+
+  const deleteAccount = useCallback(
+    async (password: string, confirmTenantDeletion: boolean) => {
+      if (!token) return;
+      await deleteMyAccount(token, { password, confirm_tenant_deletion: confirmTenantDeletion });
+      await clearSession(null);
+    },
+    [token, clearSession],
+  );
+
+  // Herhangi bir uç 401 dönerse (token iptal / süresi dolmuş): otomatik çıkış → giriş ekranı.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void clearSession(SESSION_EXPIRED_MESSAGE);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [clearSession]);
 
   const selectTenant = useCallback(
     async (id: number) => {
@@ -176,6 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await fetchMe(token);
       setUser(me.user);
       setTenants(me.tenants ?? []);
+      if (me.terms) setTerms(me.terms);
       if (tenantId) await loadPermissions(token, tenantId);
     } catch {
       /* ignore */
@@ -198,16 +260,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tenants,
       tenantId,
       permissions,
+      terms,
       error,
+      bootError,
       busy,
       login,
       logout,
+      retryBoot,
+      acceptTerms,
+      deleteAccount,
       selectTenant,
       refreshProfile,
       hasPermission,
       clearError: () => setError(null),
     }),
-    [ready, token, user, tenants, tenantId, permissions, error, busy, login, logout, selectTenant, refreshProfile, hasPermission],
+    [
+      ready, token, user, tenants, tenantId, permissions, terms, error, bootError, busy,
+      login, logout, retryBoot, acceptTerms, deleteAccount, selectTenant, refreshProfile, hasPermission,
+    ],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

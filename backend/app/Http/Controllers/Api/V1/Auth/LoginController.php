@@ -38,6 +38,7 @@ class LoginController extends Controller
             'token' => $token,
             'user' => $user,
             'tenants' => $user->tenants,
+            'terms' => $user->termsStatus(),
         ]);
     }
 }

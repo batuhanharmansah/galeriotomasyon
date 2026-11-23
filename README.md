@@ -125,7 +125,9 @@ cd mobile && npm install && npm start        # expo start --lan
 ```
 
 Geliştirmede API adresi Expo host'undan türetilir (`mobile/src/config.ts`; port 8000).
-Production build için `EXPO_PUBLIC_API_URL=https://api.ornek.com` verin (sonunda `/` ve `/api` olmadan).
+Production build için `EXPO_PUBLIC_API_URL=https://api.ornek.com` verin (sonunda `/` ve `/api` olmadan);
+release build'de değişken yoksa/`https` değilse uygulama açık bir yapılandırma hatası gösterir.
+Profiller, EAS secret'ları, TestFlight/Play iç test adımları: [`docs/MOBILE_RELEASE.md`](docs/MOBILE_RELEASE.md) · marka görselleri: [`docs/BRANDING.md`](docs/BRANDING.md).
 
 ## Test çalıştırma
 
@@ -173,7 +175,9 @@ npx tsc --noEmit              # tip denetimi
 | `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | `noreply@example.com` / `${APP_NAME}` | gerçek gönderen | Gönderen |
 | `CORS_ALLOWED_ORIGINS` | `*` | panel/admin origin listesi (virgülle) | `supports_credentials=false`; production'da `*` kullanmayın |
 | `SANCTUM_STATEFUL_DOMAINS` | `localhost,127.0.0.1` | panel/admin alan adları | Sanctum stateful alanlar |
-| `SENTRY_LARAVEL_DSN` | boş | opsiyonel | Boşsa no-op (`sentry/sentry-laravel` paketi ayrıca kurulmalı) |
+| `SENTRY_LARAVEL_DSN` | boş | opsiyonel | Boşsa no-op (`sentry/sentry-laravel` kurulu; PII kapalı — `config/sentry.php`) |
+| `TERMS_VERSION` | `2026-11-23-taslak` | hukuki onaydan sonra güncel sürüm | Kullanım Koşulları/KVKK sürümü; değişince kullanıcılar girişte yeniden onay verir |
+| `LEGAL_COMPANY_NAME` / `LEGAL_COMPANY_ADDRESS` / `LEGAL_MERSIS_NO` / `LEGAL_CONTACT_EMAIL` / `LEGAL_KEP_ADDRESS` | `[...]` yer tutucu | **doldurun** | `/gizlilik`, `/kvkk`, `/kullanim-kosullari` taslak sayfalarındaki veri sorumlusu bilgileri |
 | `PAYMENT_WEBHOOK_SECRET` | boş | boş (entegrasyona kadar) | `X-Payment-Signature` HMAC-SHA256 sırrı; boşsa uç 503 |
 | `REGISTRATION_FEE_DEFAULT_AMOUNT` | `1000` | `1000` | Galeri başı kayıt ücreti referansı (TRY) — `config/galeri.php` |
 | `STANDARD_PLAN_PRICE_MONTHLY` | `1000` | `1000` | Standard plan aylık ücreti (TRY) |
@@ -184,7 +188,8 @@ npx tsc --noEmit              # tip denetimi
 | `REMINDER_NOTIFY_DAYS_BEFORE` | `14` | `14` | Vadeden kaç gün önce bildirim zamanı kurulur |
 | `VEHICLE_REMINDER_HORIZON_DAYS` | `120` | `120` | Araç hatırlatma ufku (gün) |
 | `BCRYPT_ROUNDS` | `12` | `12` | Parola hash maliyeti |
-| `EXPO_PUBLIC_API_URL` | — | `https://api.ornek.com` | **Mobil** build değişkeni (backend `.env` değil) |
+| `EXPO_PUBLIC_API_URL` | — | `https://api.ornek.com` | **Mobil** build değişkeni (backend `.env` değil); release'te zorunlu + HTTPS |
+| `EXPO_PUBLIC_SENTRY_DSN` | — | opsiyonel | **Mobil** Sentry DSN (EAS env); boşsa/`__DEV__`'de kapalı |
 
 ## Rol / izin matrisi
 
@@ -246,19 +251,26 @@ Notlar:
 |-------|--------|------|
 | `galeri:dispatch-reminders` | saatlik | Vade/araç muayene hatırlatmaları (e-posta + Expo push) |
 | `galeri:generate-recurring-transactions` | saatlik | Tekrarlayan işlemleri üretir |
-| `galeri:prune-audit-logs` | pazar 03:10 | `AUDIT_LOG_RETENTION_DAYS`'ten eski denetim kayıtlarını siler |
+| `galeri:prune-audit-logs` | günlük 03:10 | `AUDIT_LOG_RETENTION_DAYS`'ten eski denetim kayıtlarını siler |
 
-Diğer komutlar: `galeri:sync-rbac`, `galeri:make-super-admin {email}`.
+Diğer komutlar: `galeri:sync-rbac`, `galeri:make-super-admin {email}`, `galeri:export-tenant {id} [--with-files] [--path=]` (galeri verisini ZIP/JSON olarak dışa aktarır — KVKK taşınabilirlik / veri iadesi).
 Production'da `* * * * * php artisan schedule:run` (cron) ve `queue:work` (Supervisor) gerekir; Docker'da `scheduler` ve `queue` konteynerleri bunları üstlenir.
+
+## Hukuki / KVKK
+
+- Herkese açık **taslak** sayfalar: `/gizlilik`, `/kvkk`, `/kullanim-kosullari`, `/cerez` (`resources/views/legal`). Yayın öncesi avukat incelemesi ve `LEGAL_*` doldurulması şart.
+- İlk girişte (ve `TERMS_VERSION` değişince) koşul onayı: web diyaloğu + mobil ekran; `users.terms_accepted_at/terms_version`.
+- Kullanıcı hakları: `GET /api/v1/me/export` (kişisel veri JSON), `DELETE /api/v1/me` (şifre onaylı hesap silme; tek sahibi olduğu galeri için açık onay), web: *Hesabım*, mobil: *Daha → Hesap & gizlilik*.
 
 ## Dağıtım
 
 | Doküman | İçerik |
 |---------|--------|
 | [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md) | Ubuntu + nginx + php-fpm + MySQL + Supervisor + cron adım adım; yedek ve geri alma |
+| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Zamanlanmış işler, `galeri:backup-database` + geri yükleme, `/api/health` uptime izleme, loglama/PII, her dağıtımda `galeri:sync-rbac` |
 | [`docs/DEPLOY_CHECKLIST.md`](docs/DEPLOY_CHECKLIST.md) | Alan adı/SSL, `.env`, süper admin, ilk kiracı, mobil URL, yedek testi, izleme, go-live |
 | [`docker-compose.prod.yml`](docker-compose.prod.yml) | `app` (php-fpm), `nginx`, `mysql`, `queue`, `scheduler` |
 | [`deploy/deploy.sh`](deploy/deploy.sh) | `composer install --no-dev -o` → `migrate --force` → `galeri:sync-rbac` → `config/route/view:cache` → `storage:link` → `queue:restart` |
 
 Hızlı başlangıç (VPS): `./deploy/deploy.sh --pull --maintenance` — Docker: `./deploy/deploy.sh --docker`.
-Sağlık ucu: `GET /up`.
+Sağlık uçları: `GET /up` (canlılık), `GET /api/health` (DB/cache/kuyruk/depolama; 503 = sorun).
