@@ -73,6 +73,7 @@ class ExpenseController extends Controller
         if ($canFin) {
             return;
         }
+        $expense->setAttribute('amount', null);
         $expense->vehicle?->setAttribute('purchase_price', null);
         $expense->vehicle?->setAttribute('sale_price', null);
     }
